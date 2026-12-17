@@ -1,17 +1,21 @@
+from uuid import uuid4
+
+from django.conf import settings
 from django.contrib import messages
+from django.urls import reverse
 from django.contrib.auth import authenticate, logout, password_validation
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch, Q
+from django.db.models import OuterRef, Prefetch, Q, Subquery
+from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from gestion.middleware import MODO_PROFESOR, aplicar_modo_profesor
 
-from . import forms, seguridad
+from . import forms, historial, seguridad
 from .calculo_docente import clase_completa, clases_del_curso
 from .cursos import (acceso_catalogo, acceso_tribunales, bloquear_curso, curso_actual,
                      incluir_tribunales_sin_designar, registrar_docente, tribunal_incompleto,
@@ -20,20 +24,21 @@ from .ediciones import confirmar_estado
 from .grupos_matricula import claves_grupos_computables
 from .horarios import duracion, total_minutos
 from .listados import ordenar, url_con_filtros
-from .models import Asignatura, CargoAnual, DocenteCurso, Incidencia, Persona, Responsabilidad, Tutoria
+from .models import Asignatura, Nombramiento, PeriodoCategoria, DocenteCurso, Incidencia, Persona, Responsabilidad, Tutoria
 
 
 @never_cache
 @require_http_methods(["GET", "POST"])
 def acceso(request):
+    captura = settings.MAIL_CAPTURE_DIR is not None
     form = forms.SolicitudAcceso(request.POST if request.method == "POST" else None)
     if form.is_valid():
         email = form.cleaned_data["email"]
         if (seguridad.admite_intento("correo-origen", seguridad.origen(request), 40)
                 and seguridad.admite_intento("correo-email", email, 4)):
             seguridad.solicitar_enlace(email)
-        return render(request, "personas/acceso.html", {"enviado": True})
-    return render(request, "personas/acceso.html", {"form": form})
+        return render(request, "personas/acceso.html", {"enviado": True, "captura": captura})
+    return render(request, "personas/acceso.html", {"form": form, "captura": captura})
 
 
 @never_cache
@@ -58,16 +63,10 @@ def acceso_local(request):
         username = form.cleaned_data["usuario"].strip().lower()
         if (seguridad.admite_intento("local-origen", seguridad.origen(request), 30)
                 and seguridad.admite_intento("local-usuario", username, 6)):
-            alias = Responsabilidad.tipo_de_correo(username)
-            clave = form.cleaned_data["contrasena"]
-            if alias:
-                cargo = Responsabilidad.objects.select_related("titular").get(pk=alias)
-                persona = cargo.titular if check_password(clave, cargo.clave) else None
-            else:
-                persona = authenticate(request, username=username, password=clave)
+            persona = authenticate(request, username=username, password=form.cleaned_data["contrasena"])
             if persona and persona.administra:
                 seguridad.iniciar_sesion(request, persona)
-                seguridad.auditar(persona, persona, "acceso_local", responsabilidad=alias)
+                seguridad.auditar(persona, persona, "acceso_local")
                 return redirect("inicio")
         form.add_error(None, "No se pudo iniciar sesión. Revisa las credenciales o inténtalo más tarde.")
     return render(request, "personas/acceso_local.html", {"form": form})
@@ -138,8 +137,23 @@ def inicio(request):
 @never_cache
 @login_required
 def mi_ficha(request):
-    cargos = CargoAnual.objects.filter(persona=request.user, curso=curso_actual(request)).select_related("cargo")
-    return render(request, "personas/perfil.html", {"cargos": cargos})
+    if request.user.cuenta_administrativa:
+        return redirect("cuentas")
+    return perfil(request, request.user)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET"])
+def ficha_docente(request, pk):
+    if not request.user.administra and request.user.colectivo != Persona.Colectivo.PROFESORADO:
+        raise PermissionDenied
+    return perfil(request, get_object_or_404(Persona, pk=pk, colectivo=Persona.Colectivo.PROFESORADO), True)
+
+
+def perfil(request, persona, directorio=False):
+    return render(request, "personas/perfil.html", {"persona": persona, "directorio": directorio,
+        **historial_personal(persona)})
 
 
 @login_required
@@ -171,16 +185,21 @@ def actor_vigente(request):
 
 @never_cache
 @login_required
-def directorio(request):
-    exigir_admin(request.user)
+def directorio(request, consulta_docente=False):
+    if not consulta_docente or request.user.colectivo != Persona.Colectivo.PROFESORADO:
+        exigir_admin(request.user)
     consulta = request.GET.get("q", "").strip()[:120]
     colectivo = request.GET.get("colectivo", "")
     estado = request.GET.get("estado", "todos")
     titulares = Responsabilidad.objects.select_related("titular").order_by("tipo")
-    asignaciones = CargoAnual.objects.filter(curso=curso_actual(request)).select_related("cargo").order_by("cargo__nombre")
-    personas = Persona.objects.select_related("area", "categoria").prefetch_related(
-        Prefetch("cargoanual_set", queryset=asignaciones, to_attr="cargos_del_curso"), "responsabilidades",
+    asignaciones = Nombramiento.objects.vigentes().exclude(cargo_id__in=Responsabilidad.Tipo.values).select_related("cargo")
+    categoria = PeriodoCategoria.objects.vigentes().filter(persona=OuterRef("pk")).values("categoria__nombre")
+    personas = Persona.objects.filter(cuenta_administrativa=False).select_related("area").annotate(nombre_categoria=Subquery(categoria[:1])).prefetch_related(
+        Prefetch("nombramiento_set", queryset=asignaciones, to_attr="cargos_vigentes"), "responsabilidades",
+        "periodocategoria_set__categoria",
     )
+    if consulta_docente:
+        personas = personas.filter(colectivo=Persona.Colectivo.PROFESORADO)
     for termino in consulta.split():
         personas = personas.filter(Q(first_name__icontains=termino) | Q(last_name__icontains=termino)
                                    | Q(email__icontains=termino))
@@ -190,18 +209,22 @@ def directorio(request):
         personas = personas.filter(is_active=estado == "activas")
     personas, orden = ordenar(request, personas, [
         ("apellidos", "Apellidos", "last_name"), ("nombre", "Nombre", "first_name"),
-        ("colectivo", "Colectivo", "colectivo"), ("categoria", "Categoría", "categoria__nombre"),
+        ("colectivo", "Colectivo", "colectivo"), ("categoria", "Categoría", "nombre_categoria"),
         ("area", "Área de conocimiento", "area__nombre"), ("acceso", "Acceso", "is_active"),
     ], inicial="apellidos", segundo_inicial="nombre")
     return render(request, "personas/directorio.html", {
         "personas": personas, "q": consulta, "colectivo": colectivo, "estado": estado,
-        "titulares": titulares, **orden,
+        "titulares": titulares, "consulta_docente": consulta_docente, **orden,
+        "relevos": historial.directivos_pendientes().filter(inicio__gt=timezone.localdate()).select_related(
+            "cargo", "persona") if request.user.dirige else (),
     })
 
 
 def puede_editar(actor, persona):
     exigir_admin(actor)
-    if persona and (persona.dirige or persona.es_ptgas_autorizado) and not actor.dirige:
+    if persona and not actor.dirige and (
+        persona.es_ptgas_autorizado or historial.directivos_pendientes().filter(persona=persona).exists()
+    ):
         raise PermissionDenied
 
 
@@ -209,7 +232,7 @@ def puede_editar(actor, persona):
 @login_required
 @require_http_methods(["GET", "POST"])
 def editar(request, pk=None):
-    persona = get_object_or_404(Persona, pk=pk) if pk else None
+    persona = get_object_or_404(Persona, pk=pk, cuenta_administrativa=False) if pk else None
     puede_editar(request.user, persona)
     volver = url_con_filtros(request, "directorio")
     if request.method == "POST":
@@ -217,12 +240,12 @@ def editar(request, pk=None):
             seguridad.bloquear_responsabilidades()
             curso = bloquear_curso(request) if curso_actual(request) else None
             actor = actor_vigente(request)
-            persona = get_object_or_404(Persona.objects.select_for_update(), pk=pk) if pk else None
+            persona = get_object_or_404(Persona.objects.select_for_update(), pk=pk, cuenta_administrativa=False) if pk else None
             puede_editar(actor, persona)
             form = forms.PersonaForm(request.POST, instance=persona, curso=curso)
             if form.is_valid():
                 ficha = form.save(commit=False)
-                if persona and persona.responsabilidades.exists() and (
+                if persona and historial.directivos_pendientes().filter(persona=persona).exists() and (
                     not ficha.is_active or ficha.colectivo != Persona.Colectivo.PROFESORADO
                 ):
                     form.add_error(None, "Traspasa primero la responsabilidad a otra persona activa del profesorado.")
@@ -241,14 +264,6 @@ def editar(request, pk=None):
                     try:
                         with transaction.atomic():
                             ficha.save()
-                            if curso and curso.fase.editar_cargos:
-                                cargos = list(form.cleaned_data["cargos_anuales"])
-                                asignaciones = CargoAnual.objects.filter(curso=curso, persona=ficha)
-                                asignaciones.exclude(cargo__in=cargos).delete()
-                                existentes = set(asignaciones.values_list("cargo_id", flat=True))
-                                CargoAnual.objects.bulk_create([
-                                    CargoAnual(curso=curso, persona=ficha, cargo=cargo) for cargo in cargos if cargo.pk not in existentes
-                                ])
                             if curso and curso.fase.editar_tribunales:
                                 if ficha.is_active:
                                     registrar_docente(curso, ficha)
@@ -264,7 +279,67 @@ def editar(request, pk=None):
                         return redirect(volver)
     else:
         form = forms.PersonaForm(instance=persona, curso=curso_actual(request))
-    return render(request, "personas/editar.html", {"form": form, "persona": persona})
+    return render(request, "personas/editar.html", {
+        "form": form, "persona": persona, **(historial_personal(persona) if persona else {}),
+    })
+
+
+def historial_personal(persona):
+    return {"hoy": timezone.localdate(), "cargos": persona.nombramiento_set.select_related("cargo"),
+            "figuras": persona.periodocategoria_set.select_related("categoria")}
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def periodo(request, pk, tipo, registro=None):
+    exigir_admin(request.user)
+    roles = seguridad.bloquear_responsabilidades()
+    actor = actor_vigente(request)
+    persona = get_object_or_404(Persona.objects.select_for_update(), pk=pk, colectivo="pdi")
+    puede_editar(actor, persona)
+    if tipo not in ("cargo", "figura"):
+        raise PermissionDenied
+    cargo = tipo == "cargo"
+    modelo = Nombramiento if cargo else PeriodoCategoria
+    fila = get_object_or_404(modelo, pk=registro, persona=persona) if registro else modelo(persona=persona)
+    if cargo and fila.directivo and not actor.dirige:
+        raise PermissionDenied
+    clase = forms.NombramientoForm if cargo else forms.FiguraForm
+    extra = {"dirige": actor.dirige} if cargo else {}
+    borrar = registro and request.POST.get("accion") == "borrar"
+    form = clase(request.POST if request.method == "POST" and not borrar else None, instance=fila, **extra)
+    if borrar and cargo and fila.directivo and (not fila.inicio or fila.inicio <= timezone.localdate()):
+        raise PermissionDenied
+    if borrar and request.POST.get("confirmar") != "1":
+        return render(request, "personas/periodo.html", {"persona": persona, "tipo": tipo, "confirmar": True})
+    if borrar or form.is_valid():
+        directivo = cargo and fila.directivo
+        if directivo and not actor.dirige:
+            raise PermissionDenied
+        try:
+            if directivo:
+                sucesor = None if borrar else form.cleaned_data.get("sucesor")
+                historial.guardar_mandato(fila, roles[fila.cargo_id], sucesor, borrar)
+            elif borrar:
+                fila.delete()
+            else:
+                fila.save()
+        except ValidationError as error:
+            if borrar:
+                messages.error(request, " ".join(error.messages))
+                return redirect("editar", pk=pk)
+            form.add_error(None, error)
+        else:
+            seguridad.auditar(actor, persona, "borrar_periodo" if borrar else "guardar_periodo",
+                              tipo=tipo, registro=registro or fila.pk, inicio=str(fila.inicio), fin=str(fila.fin))
+            messages.success(request, "Historial actualizado.")
+            return redirect("editar", pk=pk)
+    return render(request, "personas/periodo.html", {
+        "form": form, "persona": persona, "tipo": tipo, "registro": registro,
+        "borrable": registro and (not cargo or not fila.directivo or (fila.inicio and fila.inicio > timezone.localdate())),
+    })
 
 
 @never_cache
@@ -283,23 +358,15 @@ def traspasar(request, tipo):
                 responsabilidad = responsabilidades[tipo]
                 nuevo = Persona.objects.select_for_update().get(pk=form.cleaned_data["titular"].pk)
                 anterior = responsabilidad.titular
+                fecha = form.cleaned_data["fecha"]
                 try:
-                    password_validation.validate_password(form.cleaned_data["clave"], nuevo)
-                    if check_password(form.cleaned_data["clave"], responsabilidad.clave):
-                        raise ValidationError("La clave de cargo debe ser nueva.")
+                    historial.traspaso(responsabilidad, nuevo, fecha)
                 except ValidationError as error:
-                    form.add_error("clave", error)
+                    form.add_error(None, error)
                 else:
-                    responsabilidad.titular = nuevo
-                    responsabilidad.clave = make_password(form.cleaned_data["clave"])
-                    responsabilidad.save(update_fields=["titular", "clave"])
-                    if anterior and anterior != nuevo:
-                        seguridad.revocar(anterior, acceso_local=not anterior.administra)
-                    seguridad.revocar(nuevo)
-                    accion = "traspasar_responsabilidad" if anterior != nuevo else "renovar_clave_del_cargo"
-                    seguridad.auditar(actor, nuevo, accion, cargo=responsabilidad.tipo,
-                                      titular_anterior=anterior.pk if anterior else None)
-                    messages.success(request, "Responsabilidad actualizada. Las sesiones afectadas se han revocado.")
+                    seguridad.auditar(actor, nuevo, "traspasar_responsabilidad", cargo=responsabilidad.tipo,
+                                      titular_anterior=anterior.pk if anterior else None, fecha=fecha.isoformat())
+                    messages.success(request, f"Cambio del cargo registrado con efecto el {fecha:%d/%m/%Y}.")
                     return redirect(url_con_filtros(request, "directorio"))
     return render(request, "personas/traspasar.html", {"form": form, "responsabilidad": responsabilidad})
 
@@ -337,7 +404,7 @@ def ptgas(request, pk):
 @require_http_methods(["GET", "POST"])
 def credencial(request, pk):
     exigir_admin(request.user, direccion=True)
-    persona = get_object_or_404(Persona, pk=pk)
+    persona = get_object_or_404(Persona, pk=pk, cuenta_administrativa=False)
     if not persona.administra:
         raise PermissionDenied
     volver = url_con_filtros(request, "editar", pk=pk)
@@ -347,7 +414,7 @@ def credencial(request, pk):
             seguridad.bloquear_responsabilidades()
             actor = actor_vigente(request)
             exigir_admin(actor, direccion=True)
-            persona = get_object_or_404(Persona.objects.select_for_update(), pk=pk)
+            persona = get_object_or_404(Persona.objects.select_for_update(), pk=pk, cuenta_administrativa=False)
             if not persona.administra:
                 raise PermissionDenied
             if request.POST.get("accion") == "revocar":
@@ -372,3 +439,67 @@ def credencial(request, pk):
                     messages.success(request, "Acceso por contraseña actualizado.")
                     return redirect(volver)
     return render(request, "personas/credencial.html", {"form": form, "persona": persona})
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def cuentas(request, pk=None, crear=False):
+    exigir_admin(request.user, direccion=True)
+    actor = request.user
+    if request.method == "POST":
+        seguridad.bloquear_responsabilidades()
+        actor = actor_vigente(request)
+        exigir_admin(actor, direccion=True)
+    contexto = {"pestana_admin": "accesos"}
+    locales = Persona.objects.filter(cuenta_administrativa=True, is_active=True).order_by("email")
+    if not crear and pk is None:
+        personales = Persona.objects.filter(cuenta_administrativa=False, is_active=True).filter(
+            Q(responsabilidades__isnull=False) | Q(colectivo="ptgas", ptgas_autorizado=True)
+        ).distinct()
+        return render(request, "personas/cuentas.html", {
+            **contexto, "cuentas": locales, "personales": personales,
+        })
+
+    cuenta = None if crear else get_object_or_404(locales.select_for_update(), pk=pk)
+    if cuenta and request.method == "POST" and request.POST.get("accion") == "eliminar":
+        if cuenta == actor:
+            raise PermissionDenied
+        if request.POST.get("confirmar") != "1":
+            return confirmar_estado(request, "Eliminar cuenta administrativa",
+                                    f"¿Eliminar {cuenta.email} y cerrar todas sus sesiones?",
+                                    reverse("cuentas"), campos=("accion",))
+        # Mantener la autoría de operaciones protegidas y liberar el correo.
+        cuenta.is_active = False
+        cuenta.username = cuenta.email = f"archivo-{uuid4().hex}@local.invalid"
+        cuenta.save(update_fields=["is_active", "email", "username"])
+        seguridad.revocar(cuenta, acceso_local=True)
+        seguridad.auditar(actor, cuenta, "eliminar_cuenta_administrativa")
+        messages.success(request, "Cuenta eliminada y sesiones cerradas.")
+        return redirect("cuentas")
+
+    formulario = forms.CuentaForm if crear else forms.CredencialForm
+    form = formulario(request.POST if request.method == "POST" else None)
+    if form.is_valid():
+        if crear:
+            email = form.cleaned_data["email"]
+            if Persona.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
+                form.add_error("email", "El correo ya está en uso.")
+            cuenta = Persona(username=email, email=email, first_name=email, colectivo="", cuenta_administrativa=True)
+        clave = form.cleaned_data["clave"]
+        try:
+            password_validation.validate_password(clave, cuenta)
+        except ValidationError as error:
+            form.add_error("clave", error)
+        if not form.errors:
+            cuenta.set_password(clave)
+            cuenta.save()
+            seguridad.revocar(cuenta)
+            seguridad.auditar(actor, cuenta, "crear_cuenta_administrativa" if crear else "actualizar_credencial_local")
+            if actor == cuenta:
+                logout(request)
+                return redirect("acceso_local")
+            messages.success(request, "Cuenta creada." if crear else "Contraseña actualizada y sesiones cerradas.")
+            return redirect("cuentas")
+    return render(request, "personas/cuentas.html", {**contexto, "form": form, "cuenta": cuenta, "crear": crear})

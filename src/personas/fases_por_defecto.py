@@ -32,12 +32,14 @@ FASES_POR_DEFECTO = {
         "administrar_autorizaciones_s1": True, "administrar_autorizaciones_s2": True,
     },
     "definicion-coordinadores": {
+        "ver_tutorias": True,
         **FASES_V1["definicion-coordinadores"],
         "ver_autorizaciones_s1": True, "ver_autorizaciones_s2": True,
         "editar_autorizaciones_s1": True, "editar_autorizaciones_s2": True,
         "administrar_autorizaciones_s1": True, "administrar_autorizaciones_s2": True,
     },
     "carga-docente": {
+        "ver_tutorias": True,
         **{campo: valor for campo, valor in FASES_V1["carga-docente"].items()
            if campo not in {"editar_docencia", "administrar_docencia"}},
         "publicar_api": True,
@@ -49,8 +51,12 @@ FASES_POR_DEFECTO = {
         "administrar_autorizaciones_s1": True, "administrar_autorizaciones_s2": True,
     },
     "solo-lectura": {
+        "ver_tutorias": True,
         **FASES_V1["solo-lectura"],
         "publicar_api": True,
         "ver_autorizaciones_s1": True, "ver_autorizaciones_s2": True,
     },
 }
+
+for valores in FASES_POR_DEFECTO.values():
+    valores.pop("editar_cargos", None)

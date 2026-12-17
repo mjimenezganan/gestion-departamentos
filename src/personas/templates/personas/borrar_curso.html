@@ -3,7 +3,7 @@
 <section class="panel formulario">
   <h2>Borrar curso {{ curso }}</h2>
   <div class="aviso aviso-error" id="aviso-borrado">
-    <p><strong>El borrado es definitivo.</strong> Se eliminarán las titulaciones, asignaturas y grupos, las tutorías, los cargos del curso, los tribunales y sus propuestas, la Comisión Asesora de Reclamaciones, los docentes externos, las colaboraciones, las venias y los demás datos del curso {{ curso }}.</p>
+    <p><strong>El borrado es definitivo.</strong> Se eliminarán las titulaciones, asignaturas y grupos, las tutorías y su histórico, los tribunales y sus propuestas, la Comisión Asesora de Reclamaciones, los docentes externos, las colaboraciones, las venias y los demás datos del curso {{ curso }}.</p>
     <p>Puedes guardar una copia del curso en <a href="{% url 'copias' %}">Administración → Backup</a> antes de borrarlo.</p>
   </div>
   <form method="post" aria-describedby="aviso-borrado">

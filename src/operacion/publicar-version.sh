@@ -21,21 +21,23 @@ if [[ $(git remote get-url publicacion 2>/dev/null || true) != "$url" ]]; then
   exit 1
 fi
 
-# Un índice independiente deja fuera la configuración del editor y los datos de trabajo.
-indice=$(mktemp)
+# El índice de publicación excluye también las guías internas del DLSIIS.
+mkdir -p private
+indice=$(mktemp "$PWD/private/indice-publicacion.XXXXXXXX")
 rm "$indice"
 trap 'rm -f "$indice"' EXIT
 export GIT_INDEX_FILE="$indice"
 git read-tree "$origen"
 while IFS= read -r -d '' ruta; do
   case "$ruta" in
-    .vscode/*) git update-index --force-remove -- "$ruta" ;;
-    .dockerignore|.gitignore|README.md|AGENTS.md|Dockerfile|compose.yaml|requirements.txt|.github/workflows/publicar-version.yml) ;;
+    logo/svg/gestion-docencia.svg|logo/svg/departamento-simbolo.svg) ;;
+    .vscode/*|doc/guias-dlsiis/*|arch/*|AGENTS.md|logo/*) git update-index --force-remove -- "$ruta" ;;
+    .dockerignore|.gitignore|README.md|CHANGELOG.md|Dockerfile|compose.yaml|requirements.txt|.github/workflows/publicar-version.yml) ;;
     examples/README.md|examples/backup-prueba-completo.zip|examples/generar_backup_pruebas.py) ;;
     *.sqlite*|*.pem|*.key|*.xlsx|*.csv|*.pdf|*.eml|*/.env|*/.DS_Store)
       printf 'Archivo fuera de la publicación: %s\n' "$ruta" >&2
       exit 1 ;;
-    arch/*|doc/*|logo/*|src/*) ;;
+    doc/*|src/*) ;;
     *) printf 'Ruta fuera del alcance de publicación: %s\n' "$ruta" >&2; exit 1 ;;
   esac
 done < <(git ls-files -z)

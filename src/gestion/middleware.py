@@ -6,7 +6,10 @@ def aplicar_modo_profesor(request, persona):
 
 
 def permisos_de_sesion(get_response):
+    from personas.historial import aplicar_relevos
+
     def aplicar(request):
+        aplicar_relevos()
         if request.session.get(MODO_PROFESOR) is True and request.user.is_authenticated:
             aplicar_modo_profesor(request, request.user)
         return get_response(request)

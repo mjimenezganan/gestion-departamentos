@@ -41,3 +41,28 @@ if (menus.length) {
   });
   window.addEventListener('pageshow', () => cerrarMenus());
 }
+
+const abrirMenu = document.querySelector('.abrir-menu');
+if (abrirMenu) {
+  const movil = window.matchMedia('(max-width: 800px)');
+  const plegar = () => abrirMenu.setAttribute('aria-expanded', 'false');
+  function ajustarMenu() {
+    abrirMenu.hidden = !movil.matches;
+    plegar();
+  }
+  ajustarMenu();
+  movil.addEventListener('change', ajustarMenu);
+  abrirMenu.addEventListener('click', () => {
+    abrirMenu.setAttribute('aria-expanded', String(abrirMenu.getAttribute('aria-expanded') !== 'true'));
+  });
+  document.addEventListener('click', evento => {
+    if (!evento.target.closest('.cuenta')) plegar();
+  });
+  document.addEventListener('keydown', evento => {
+    if (evento.key === 'Escape' && abrirMenu.getAttribute('aria-expanded') === 'true') {
+      plegar();
+      abrirMenu.focus();
+    }
+  });
+  window.addEventListener('pageshow', plegar);
+}

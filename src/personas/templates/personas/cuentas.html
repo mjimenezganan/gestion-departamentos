@@ -1,0 +1,45 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+{% if form %}
+<section class="panel formulario">
+  <a class="atras" href="{% url 'cuentas' %}">← Accesos</a>
+  <h2>{% if crear %}Nueva cuenta administrativa{% else %}{{ cuenta.email }}{% endif %}</h2>
+  {% if crear %}<p>Esta cuenta tendrá permisos completos de administración y acceso solo por contraseña.</p>
+  {% else %}<p>Al guardar se cerrarán todas las sesiones de esta cuenta.</p>{% endif %}
+  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}
+    <button class="boton">{% if crear %}Crear cuenta{% else %}Guardar contraseña{% endif %}</button>
+  </form>
+</section>
+{% else %}
+<section class="panel seccion-academica">
+  <div class="titulo-seccion"><h2>Cuentas administrativas independientes</h2>
+    <a class="boton" href="{% url 'crear_cuenta' %}">Añadir cuenta</a>
+  </div>
+  <p>Tienen permisos completos de administración. Conservan el acceso cuando cambia un cargo y sus acciones se registran con el correo de la cuenta.</p>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Cuenta</th><th>Último acceso</th><th>Contraseña</th><th>Acciones</th></tr></thead>
+    <tbody>{% for cuenta in cuentas %}
+      <tr><th scope="row">{{ cuenta.email }}{% if cuenta == user %}<small>Sesión actual</small>{% endif %}</th>
+      <td>{{ cuenta.last_login|date:"d/m/Y H:i"|default:"Sin accesos" }}</td>
+      <td>{% if cuenta.has_usable_password %}Habilitada{% else %}Revocada{% endif %}</td>
+      <td><div class="acciones-en-linea"><a href="{% url 'editar_cuenta' cuenta.pk %}">Cambiar contraseña</a>
+      {% if cuenta != user %}<form class="accion-tabla" method="post" action="{% url 'editar_cuenta' cuenta.pk %}">{% csrf_token %}
+        <button class="boton secundario" name="accion" value="eliminar">Eliminar</button>
+      </form>{% endif %}</div></td></tr>
+    {% empty %}<tr><td colspan="4">No hay cuentas independientes.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel seccion-academica">
+  <h2>Accesos personales</h2>
+  <p>Los permisos dependen del cargo vigente o de la autorización de PTGAS. Revocar la contraseña mantiene el acceso por enlace institucional.</p>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Persona</th><th>Usuario</th><th>Contraseña local</th><th>Acciones</th></tr></thead>
+    <tbody>{% for persona in personales %}
+      <tr><th scope="row">{{ persona.get_full_name }}</th><td>{{ persona.username }}</td>
+      <td>{% if persona.has_usable_password %}Habilitada{% else %}Sin configurar{% endif %}</td>
+      <td><a href="{% url 'credencial' persona.pk %}">Gestionar contraseña</a></td></tr>
+    {% empty %}<tr><td colspan="4">Sin permisos personales de administración.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

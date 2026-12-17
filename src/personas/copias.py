@@ -19,7 +19,7 @@ from django.utils import timezone
 from . import models as m
 
 
-VERSION = 16
+VERSION = 18
 UMBRALES_GRUPOS = {"max_grupos_grado": 5, "max_grupos_master": 1}
 PERMISOS_AUTORIZACIONES = {
     f"{accion}_autorizaciones_{semestre}"
@@ -33,6 +33,7 @@ MAX_BYTES = 100 * 1024 * 1024
 NOMBRE = re.compile(r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}-)?[0-9]{6}(?:-[a-z0-9_-]{1,140})?-[0-9a-f]{32}\.zip")
 PERSONAL = {"personas": m.Persona}
 ADMINISTRACION = {
+    "nombramientos": m.Nombramiento,
     "areas": m.Area, "categorias": m.Categoria, "cargos": m.Cargo, "fases": m.FaseCurso,
     "tipos_asignatura": m.TipoAsignatura, "departamentos": m.DepartamentoCatalogo,
     "general": m.ConfiguracionGeneral, "apiupm": m.ConfiguracionApiUPM,
@@ -41,7 +42,7 @@ ADMINISTRACION = {
 }
 DOCUMENTOS_CURSO = {
     "administracion.json": {"curso": m.Curso, "cargos": m.CargoAnual, "auditoria": m.Auditoria},
-    "tutorias.json": {"tutorias": m.Tutoria},
+    "tutorias.json": {"tutorias": m.Tutoria, "versiones": m.VersionHorario},
     "asignaturas-y-titulaciones.json": {"titulaciones": m.Titulacion, "asignaturas": m.Asignatura},
     "coordinadores-y-tribunales.json": {
         "docentes": m.DocenteCurso, "tribunales": m.Tribunal, "propuestas": m.CambioTribunal, "comision": m.MiembroComision,
@@ -109,8 +110,10 @@ TODO = Alcance(personal=True, administracion=True, todos_cursos=True)
 
 def campos(modelo):
     if modelo is m.Persona:
-        return ("email", "first_name", "last_name", "colectivo", "categoria_id", "area_id",
+        return ("email", "first_name", "last_name", "colectivo", "area_id",
                 "despacho", "is_active", "ptgas_autorizado", "ptgas_gestiona_fases")
+    if modelo is m.Nombramiento:
+        return ("id", "persona_id", "cargo_id", "inicio", "fin")
     if modelo is m.Responsabilidad:
         return ("tipo", "titular_id")
     return tuple(campo.attname for campo in modelo._meta.concrete_fields if not campo.generated)
@@ -158,7 +161,8 @@ def documentos_curso(curso, personas):
     return {
         "administracion.json": {"curso": del_curso(m.Curso, pk=curso.pk), "cargos": del_curso(m.CargoAnual, curso=curso),
                                 "auditoria": registros_auditoria(m.Auditoria.objects.filter(auditoria_curso(curso)), personas)},
-        "tutorias.json": {"tutorias": del_curso(m.Tutoria, curso=curso)},
+        "tutorias.json": {"tutorias": del_curso(m.Tutoria, curso=curso),
+                          "versiones": del_curso(m.VersionHorario, curso=curso)},
         "asignaturas-y-titulaciones.json": {
             "titulaciones": del_curso(m.Titulacion, curso=curso),
             "asignaturas": del_curso(m.Asignatura, titulacion__curso=curso),
@@ -195,16 +199,21 @@ def crear_copias(alcances, *, motivo="manual"):
     """La llamada se hace con los bloqueos de escritura de la aplicación adquiridos."""
     if not alcances:
         return []
-    personas = dict(m.Persona.objects.values_list("pk", "email"))
+    personas = {pk: "local:" + nombre if local else correo
+                for pk, correo, local, nombre in m.Persona.objects.values_list(
+                    "pk", "email", "cuenta_administrativa", "first_name",
+                )}
     comunes = {}
     if any(alcance.personal for alcance in alcances):
         categorias = dict(m.Categoria.objects.values_list("pk", "nombre"))
-        personal = filas(m.Persona, personas)
+        personal = filas(m.Persona, personas, cuenta_administrativa=False)
+        figuras = filas(m.PeriodoCategoria, personas)
+        for fila in figuras:
+            fila["categoria"] = categorias[fila.pop("categoria_id")]
         for fila in personal:
-            fila["categoria"] = categorias.get(fila.pop("categoria_id"))
             fila.pop("ptgas_autorizado")
             fila.pop("ptgas_gestiona_fases")
-        comunes["personal.json"] = serializar({"personas": personal})
+        comunes["personal.json"] = serializar({"personas": personal, "figuras": figuras})
     if any(alcance.administracion for alcance in alcances):
         comunes["administracion.json"] = serializar({
             **{clave: filas(modelo, personas) for clave, modelo in ADMINISTRACION.items() if clave != "auditoria"},
@@ -316,9 +325,13 @@ class Copia:
 def esquema_documentos(alcance, version):
     esquema = {}
     if alcance.personal:
-        esquema["personal.json"] = PERSONAL
+        esquema["personal.json"] = PERSONAL.copy()
+        if version >= 18:
+            esquema["personal.json"]["figuras"] = m.PeriodoCategoria
     if alcance.administracion:
         admin = ADMINISTRACION.copy()
+        if version < 18:
+            del admin["nombramientos"]
         if version < 3:
             del admin["general"]
         if version > 1:
@@ -334,6 +347,9 @@ def esquema_documentos(alcance, version):
             if version >= 4 or nombre != "colaboraciones-y-venias.json"
             if version >= 7 or nombre != "carga-docente.json"
         })
+    if version < 17:
+        for curso in alcance.cursos:
+            esquema[prefijo(curso) + "tutorias.json"] = {"tutorias": m.Tutoria}
     return esquema
 
 
@@ -447,6 +463,12 @@ def documentos_validados(manifiesto, esquema, zip_copia):
             esperados = set(campos(modelo)) if modelo else {"email", "ptgas_autorizado", "ptgas_gestiona_fases"}
             if modelo is m.Persona and manifiesto["version"] > 1:
                 esperados -= {"categoria_id", "ptgas_autorizado", "ptgas_gestiona_fases"}
+                if manifiesto["version"] < 18:
+                    esperados.add("categoria")
+            elif modelo is m.Persona:
+                esperados.add("categoria_id")
+            if modelo is m.PeriodoCategoria:
+                esperados.remove("categoria_id")
                 esperados.add("categoria")
             if modelo is m.ConfiguracionApiUPM and manifiesto["version"] < 3:
                 esperados.add("departamento")
@@ -454,6 +476,10 @@ def documentos_validados(manifiesto, esquema, zip_copia):
                 esperados.difference_update(UMBRALES_GRUPOS)
             if modelo is m.FaseCurso and manifiesto["version"] < 4:
                 esperados = (esperados - PERMISOS_AUTORIZACIONES) | PERMISOS_ANUALES_ANTERIORES
+            if modelo is m.FaseCurso and manifiesto["version"] < 18:
+                esperados.add("editar_cargos")
+            if modelo is m.FaseCurso and manifiesto["version"] < 17:
+                esperados.remove("ver_tutorias")
             if modelo is m.FaseCurso and manifiesto["version"] < 16:
                 esperados.remove("publicar_api")
                 if manifiesto["version"] == 15:

@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import secrets
+import smtplib
+import ssl
 import tempfile
 from collections import defaultdict
 from datetime import time, timedelta
@@ -12,7 +14,6 @@ from zipfile import ZipFile
 from xml.etree import ElementTree
 
 from django.conf import settings
-from django.contrib.auth.hashers import make_password
 from django.contrib.sessions.models import Session
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
@@ -22,12 +23,12 @@ from django.urls import get_script_prefix, reverse, set_script_prefix
 from django.utils import timezone
 from django.utils.html import strip_tags
 
-from correo_local import ErrorDirectorioCorreo, descontar_cuota, mensaje, resolver_destino
+from correo_local import ErrorDirectorioCorreo, Solicitud, descontar_cuota, mensaje, resolver_destino
 from .apiupm import ApiUPM, ErrorApiUPM
 from .cotejo_apolo import CABECERA
 from .copias import (TODO, Alcance, PERMISOS_ANUALES_ANTERIORES, PERMISOS_AUTORIZACIONES, crear_copias, filas,
                      guardar_zip, leer_copia, listar_copias, serializar)
-from .models import (Area, Asignatura, Auditoria, CambioTribunal, Cargo, CargoAnual, Categoria, ConfiguracionApiUPM,
+from .models import (Area, Asignatura, Auditoria, CambioTribunal, Cargo, CargoAnual, Nombramiento, PeriodoCategoria, Categoria, ConfiguracionApiUPM,
                      ConfiguracionGeneral, Curso, DepartamentoCatalogo,
                      DocenteCurso, EnlaceAcceso, EscuelaUPM, FaseCurso, MiembroComision, Persona, Responsabilidad, SolicitudDocente,
                      FusionDeClase, GrupoClase, HorasDeClase, Incidencia, MatriculaEnClase, Titulacion, Tribunal, Tutoria)
@@ -201,6 +202,30 @@ class AccesoYAdministracion(TestCase):
                                     caduca=timezone.now() + timedelta(minutes=minutos))
         return token
 
+    def test_captura_sqlite_genera_enlace_util_solo_para_personal_activo(self):
+        from email import policy
+        from email.parser import BytesParser
+
+        capturas = self.backup / "capturas"
+        cuenta = Persona.objects.create_user(username="local", email="local@upm.es", cuenta_administrativa=True)
+        self.ptgas.is_active = False
+        self.ptgas.save(update_fields=["is_active"])
+        with self.settings(MAIL_CAPTURE_DIR=capturas), patch(
+            "personas.seguridad.correo.submit", side_effect=lambda tarea, email: tarea(email)
+        ), patch("personas.seguridad.urlopen") as proxy, patch("correo_local.smtplib.SMTP") as smtp:
+            for email in (cuenta.email, self.ptgas.email, "no-existe@upm.es", self.docente.email):
+                respuesta = self.client.post(reverse("acceso"), {"email": email})
+                self.assertContains(respuesta, "private/correo-previa/capturas/")
+            proxy.assert_not_called()
+            smtp.assert_not_called()
+        archivo, = capturas.glob("*.eml")
+        self.assertEqual(archivo.stat().st_mode & 0o077, 0)
+        carta = BytesParser(policy=policy.default).parsebytes(archivo.read_bytes())
+        self.assertEqual(carta["To"], self.docente.email)
+        token = carta.get_body(("plain",)).get_content().split("#token=")[1].split()[0]
+        self.assertRedirects(self.client.post(reverse("confirmar"), {"token": token}), reverse("inicio"))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.docente.pk)
+
     def test_solicitud_responde_igual_y_aplica_frecuencia(self):
         with patch("personas.seguridad.solicitar_enlace") as enviar:
             respuestas = [self.client.post(reverse("acceso"), {"email": self.director.email}) for _ in range(5)]
@@ -282,7 +307,43 @@ class AccesoYAdministracion(TestCase):
         respuesta = client.post(url, datos, HTTP_ORIGIN="http://testserver")
         self.assertRedirects(respuesta, reverse("inicio"), fetch_redirect_response=False)
 
-    def test_docente_solo_ve_su_ficha(self):
+    def test_consulta_de_profesorado_sin_edicion_y_sin_ptgas(self):
+        self.client.force_login(self.docente)
+        respuesta = self.client.get(reverse("profesorado"))
+        self.assertContains(respuesta, self.director.email)
+        self.assertNotContains(respuesta, self.ptgas.email)
+        self.assertNotContains(respuesta, reverse("alta"))
+        ficha = reverse("ficha_docente", args=[self.director.pk])
+        self.assertContains(self.client.get(ficha), self.director.email)
+        self.assertEqual(self.client.post(ficha, {}).status_code, 405)
+        self.assertEqual(self.client.get(reverse("ficha_docente", args=[self.ptgas.pk])).status_code, 404)
+
+    def test_tutorias_por_fecha_y_permiso_independiente(self):
+        from .models import VersionHorario
+        docente = self.docente
+        ruta = reverse("editar_tutorias", args=[docente.pk])
+        self.client.force_login(self.ptgas)
+        for hora in ("09:00", "10:00", "11:00"):
+            self.client.post(ruta, self.datos_horario(ruta, (1, hora, "13:00")))
+        VersionHorario.objects.filter(pk=VersionHorario.objects.last().pk).update(cambio=timezone.now()-timedelta(days=2))
+        ayer = (timezone.localdate()-timedelta(days=1)).isoformat()
+        self.client.force_login(self.director)
+        self.client.post(reverse("modo_profesor"), {"activar": "1"})
+        listado = reverse("horarios")
+        self.assertEqual(self.client.get(listado).status_code, 403)
+        self.assertEqual(self.client.get(ruta).status_code, 403)
+        Curso.objects.filter(pk=2026).update(fase_id="carga-docente")
+        self.assertContains(self.client.get(listado, {"fecha": ayer}), "09:00–13:00")
+        pasado = self.client.get(ruta, {"fecha": ayer})
+        self.assertContains(pasado, ">Ahora</a>")
+        self.assertContains(pasado, "09:00–13:00")
+        actual = self.client.get(ruta)
+        self.assertContains(actual, "11:00–13:00")
+        self.assertNotContains(actual, ">Ahora</a>")
+        self.assertNotContains(actual, "Guardar horario")
+        self.assertEqual(self.client.post(ruta, {}).status_code, 403)
+
+    def test_docente_ve_su_ficha_sin_acceso_a_edicion(self):
         self.client.force_login(self.docente)
         inicio = self.client.get(reverse("inicio"))
         self.assertContains(inicio, "Horarios de tutorías")
@@ -439,11 +500,15 @@ class AccesoYAdministracion(TestCase):
         self.assertContains(self.client.get(reverse("directorio")), f'href="{reverse("administracion")}"')
         cargo = Cargo.objects.get(pk="subdirector_departamento")
         ficha = {"first_name": "Adela", "last_name": "Docente de Pruebas", "email": "adela.pruebas@upm.es",
-                 "colectivo": "pdi", "categoria": self.docente.categoria_id, "cargos_anuales": [cargo.pk], "is_active": "on",
+                 "colectivo": "pdi", "categoria": self.docente.categoria.pk, "cargos_anuales": [cargo.pk], "is_active": "on",
                  "ptgas_autorizado": "1", "is_superuser": "1"}
         self.assertRedirects(self.client.post(reverse("alta"), ficha), reverse("directorio"))
         nueva = Persona.objects.get(email=ficha["email"])
-        self.assertTrue(CargoAnual.objects.filter(persona=nueva, cargo=cargo, curso_id=2026).exists())
+        self.assertFalse(nueva.nombramiento_set.exists())
+        self.assertRedirects(self.client.post(reverse("nuevo_periodo", args=[nueva.pk, "cargo"]), {
+            "cargo": cargo.pk,
+        }), reverse("editar", args=[nueva.pk]))
+        self.assertTrue(nueva.nombramiento_set.filter(cargo=cargo).exists())
         self.assertFalse(nueva.administra)
         self.assertFalse(nueva.ptgas_autorizado)
         self.assertFalse(nueva.is_superuser)
@@ -451,27 +516,134 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(self.client.get(reverse("editar", args=[self.director.pk])).status_code, 403)
         self.assertEqual(self.client.post(reverse("ptgas", args=[self.ptgas.pk]), {"accion": "autorizar"}).status_code, 403)
 
-    def test_traspaso_revoca_sesion_y_credencial_saliente(self):
+    def test_historial_figuras_y_cargos_sin_edicion_docente(self):
+        actual = self.docente.periodocategoria_set.get()
+        self.assertIsNone(actual.inicio)
+        url = reverse("nuevo_periodo", args=[self.docente.pk, "figura"])
+        anterior = Categoria.objects.create(nombre="Ayudante")
+        datos = {"categoria": anterior.pk, "fin": "2023-08-31"}
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.post(url, datos).status_code, 403)
+        self.assertContains(self.client.get(reverse("ficha_docente", args=[self.director.pk])), "Director de Departamento")
+        self.client.force_login(self.ptgas)
+        self.assertContains(self.client.post(url, datos), "se solapa")
+        cambiar = reverse("periodo", args=[self.docente.pk, "figura", actual.pk])
+        self.assertEqual(self.client.post(cambiar, {"categoria": actual.categoria_id, "inicio": "2023-09-01"}).status_code, 302)
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(self.docente.categoria, actual.categoria)
+        self.assertEqual(self.docente.horas_tutorias_en(timezone.datetime(2023, 8, 31).date()), 4)
+        self.assertContains(self.client.get(reverse("editar", args=[self.docente.pk])), "Finalizado")
+        cargo = reverse("nuevo_periodo", args=[self.docente.pk, "cargo"])
+        self.assertEqual(self.client.post(cargo, {"cargo": Responsabilidad.Tipo.DIRECCION}).status_code, 200)
+        self.assertFalse(self.docente.administra)
+
+    def test_relevo_desde_ficha_exige_sucesor_y_cambia_al_dia_siguiente(self):
+        hoy = timezone.localdate()
         tipo = Responsabilidad.Tipo.DIRECCION
-        correo = Responsabilidad.CORREOS[tipo]
-        previa = "Clave anterior del cargo 492!"
-        nueva = "Clave nueva del cargo 481!"
-        Responsabilidad.objects.filter(pk=tipo).update(clave=make_password(previa))
+        actual = self.director.nombramiento_set.get(cargo_id=tipo)
+        url = reverse("periodo", args=[self.director.pk, "cargo", actual.pk])
         self.client.force_login(self.secretaria)
+        self.assertContains(self.client.post(url, {"fin": hoy}), "quién ocupará")
+        actual.refresh_from_db()
+        self.assertIsNone(actual.fin)
+        self.assertEqual(self.client.post(url, {"fin": hoy, "sucesor": self.docente.pk}).status_code, 302)
+        self.assertTrue(self.director.dirige)
+        self.assertFalse(self.docente.dirige)
+        self.assertEqual(Nombramiento.objects.vigentes().filter(cargo_id=tipo).count(), 1)
+        with patch("django.utils.timezone.localdate", return_value=hoy + timedelta(days=1)):
+            self.client.get(reverse("directorio"))
+            self.assertTrue(self.docente.dirige)
+            self.assertFalse(self.director.dirige)
+            self.assertTrue(self.director.is_active)
+            self.assertEqual(Nombramiento.objects.vigentes().get(cargo_id=tipo).persona, self.docente)
+
+    def test_traspaso_futuro_y_cancelacion(self):
+        tipo = Responsabilidad.Tipo.SECRETARIA
+        fecha = timezone.localdate() + timedelta(days=4)
+        self.client.force_login(self.director)
+        url = reverse("traspasar", args=[tipo])
+        datos = {"titular": self.docente.pk, "fecha": fecha}
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        futuro = self.docente.nombramiento_set.get(cargo_id=tipo)
+        self.assertContains(self.client.post(url, datos), "Ya hay un relevo")
+        cancelar = reverse("periodo", args=[self.docente.pk, "cargo", futuro.pk])
+        self.assertEqual(self.client.post(cancelar, {"accion": "borrar", "confirmar": "1"}).status_code, 302)
+        self.assertIsNone(self.secretaria.nombramiento_set.get(cargo_id=tipo).fin)
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        with patch("django.utils.timezone.localdate", return_value=fecha):
+            self.client.get(reverse("inicio"))
+            rol = Responsabilidad.objects.get(pk=tipo)
+            self.assertEqual(rol.titular, self.docente)
+
+    def test_cabecera_separa_sesion_y_navegacion(self):
+        self.client.force_login(self.director)
+        for vista, seccion in (("inicio", "inicio"), ("directorio", "personal"),
+                               ("cuentas", "administracion"), ("tribunales", "docencia")):
+            with self.subTest(vista=vista):
+                pagina = self.client.get(reverse(vista))
+                self.assertEqual(pagina.context["seccion"], seccion)
+                self.assertContains(pagina, 'aria-controls="opciones-menu"')
+                self.assertContains(pagina, self.director.email)
+                self.assertContains(pagina, 'class="menu-directo" href="/"')
+
+    def test_cuenta_administrativa_independiente_del_relevo(self):
+        correo = "director.dlsiis.etsiinf@upm.es"
+        self.client.force_login(self.secretaria)
+        self.assertRedirects(self.client.post(reverse("crear_cuenta"), {
+            "email": correo, "clave": self.clave, "repetir": self.clave,
+        }), reverse("cuentas"))
+        cuenta = Persona.objects.get(email=correo)
+        self.assertTrue(cuenta.cuenta_administrativa)
+        self.assertFalse(cuenta.ocupa_cargo_directivo)
+        self.assertNotContains(self.client.get(reverse("directorio")), correo)
+        self.assertEqual(self.client.get(reverse("editar", args=[cuenta.pk])).status_code, 404)
+        local = Client()
+        entrada = {"usuario": correo, "contrasena": self.clave}
+        self.assertRedirects(local.post(reverse("acceso_local"), entrada), reverse("inicio"))
+        self.assertContains(local.get(reverse("inicio")), correo)
+        self.assertEqual(int(local.session["_auth_user_id"]), cuenta.pk)
+        self.assertTrue(Auditoria.objects.filter(accion="acceso_local", actor=cuenta).exists())
         antigua = Client()
-        self.assertEqual(antigua.post(reverse("acceso_local"), {"usuario": correo, "contrasena": previa}).status_code, 302)
-        self.assertRedirects(self.client.post(reverse("traspasar", args=[tipo]), {
-            "titular": self.docente.pk, "clave": nueva, "repetir": nueva,
-        }), reverse("directorio"), fetch_redirect_response=False)
-        self.assertEqual(Responsabilidad.objects.get(pk=Responsabilidad.Tipo.DIRECCION).titular, self.docente)
+        antigua.force_login(self.director)
+        self.assertRedirects(self.client.post(reverse("traspasar", args=[Responsabilidad.Tipo.DIRECCION]), {
+            "titular": self.docente.pk, "fecha": timezone.localdate(),
+        }), reverse("directorio"))
         self.director.refresh_from_db()
         self.assertFalse(self.director.has_usable_password())
         self.assertTrue(self.director.is_active)
         self.assertEqual(antigua.get(reverse("directorio")).status_code, 302)
-        self.assertEqual(antigua.post(reverse("acceso_local"), {"usuario": correo, "contrasena": previa}).status_code, 200)
-        self.assertEqual(antigua.post(reverse("acceso_local"), {"usuario": correo, "contrasena": nueva}).status_code, 302)
-        self.assertTrue(Auditoria.objects.filter(accion="acceso_local", actor=self.docente).exists())
-        self.assertTrue(Auditoria.objects.filter(accion="traspasar_responsabilidad", persona=self.docente).exists())
+        self.assertEqual(local.get(reverse("cuentas")).status_code, 200)
+        self.assertTrue(cuenta.check_password(self.clave))
+        url = reverse("editar_cuenta", args=[cuenta.pk])
+        self.assertEqual(local.post(url, {"accion": "eliminar", "confirmar": "1"}).status_code, 403)
+        nueva = "La nueva contraseña del ensayo 492!"
+        self.assertRedirects(self.client.post(url, {"clave": nueva, "repetir": nueva}), reverse("cuentas"))
+        self.assertEqual(local.get(reverse("cuentas")).status_code, 302)
+        self.assertEqual(local.post(reverse("acceso_local"), entrada).status_code, 200)
+        self.assertEqual(local.post(reverse("acceso_local"), {**entrada, "contrasena": nueva}).status_code, 302)
+        self.assertContains(self.client.post(url, {"accion": "eliminar"}), "Confirmar")
+        self.assertRedirects(self.client.post(url, {"accion": "eliminar", "confirmar": "1"}), reverse("cuentas"))
+        self.assertEqual(local.get(reverse("cuentas")).status_code, 302)
+        self.assertFalse(Persona.objects.filter(email=correo).exists())
+
+    def test_cuentas_restringidas_y_fuera_del_backup_personal(self):
+        from .restauracion import restaurar
+        for actor in (self.ptgas, self.docente):
+            self.client.force_login(actor)
+            self.assertEqual(self.client.get(reverse("cuentas")).status_code, 403)
+            self.assertEqual(self.client.post(reverse("crear_cuenta"), {}).status_code, 403)
+        correo = "administracion.pruebas@upm.es"
+        with patch("personas.management.commands.credencial_local.getpass", return_value=self.clave):
+            call_command("credencial_local", "--crear", correo, stdout=io.StringIO())
+        cuenta = Persona.objects.get(email=correo)
+        archivo, = crear_copias([TODO])
+        copia, documentos = leer_copia(archivo.parent.name, archivo.name)
+        self.assertNotIn(correo, str(documentos["personal.json"]))
+        self.assertNotIn(cuenta.password, str(documentos))
+        restaurar(copia, documentos, self.director)
+        cuenta.refresh_from_db()
+        self.assertTrue(cuenta.check_password(self.clave))
+        self.assertTrue(cuenta.dirige)
 
     def test_baja_conserva_ficha_y_revoca_accesos(self):
         self.client.force_login(self.ptgas)
@@ -485,7 +657,7 @@ class AccesoYAdministracion(TestCase):
         self.assertContains(self.client.get(ficha), f'href="{listado.replace("&", "&amp;")}"')
         datos = {
             "first_name": self.docente.first_name, "last_name": self.docente.last_name, "email": self.docente.email,
-            "colectivo": "pdi", "categoria": self.docente.categoria_id, "area": self.docente.area_id,
+            "colectivo": "pdi", "categoria": self.docente.categoria.pk, "area": self.docente.area_id,
         }
         confirmacion = self.client.post(ficha, datos)
         self.assertContains(confirmacion, "Cambiar el estado de acceso")
@@ -537,9 +709,8 @@ class AccesoYAdministracion(TestCase):
                          [DocenteCurso.Tipo.EXTERNO])
         externo = DocenteCurso.objects.get(curso=curso, tipo=DocenteCurso.Tipo.EXTERNO)
         self.assertEqual((externo.escuela_id, externo.departamento_upm_id), ("ETSIT", "D520"))
-        cargos = CargoAnual.objects.values_list("persona_id", "cargo_id")
-        self.assertEqual(set(cargos.filter(curso=curso)), set(cargos.filter(curso_id=2026)))
-        self.assertTrue(cargos.filter(curso=curso).exists())
+        self.assertFalse(CargoAnual.objects.filter(curso=curso).exists())
+        self.assertTrue(Nombramiento.objects.vigentes().exists())
         self.assertEqual(self.client.session["curso"], 2027)
         self.assertEqual(curso.fase_id, FaseCurso.EDICION_INICIAL)
 
@@ -1227,7 +1398,7 @@ class AccesoYAdministracion(TestCase):
 
     def test_tutorias_ayudantes_total_exacto_y_guardado_atomico(self):
         categoria = Categoria.objects.create(nombre="L.D. AYUDANTE")
-        Persona.objects.filter(pk=self.docente.pk).update(categoria=categoria)
+        PeriodoCategoria.objects.filter(persona=self.docente).update(categoria=categoria)
         self.client.force_login(self.docente)
         enlace = reverse("tutorias")
         registros = Tutoria.objects.filter(persona=self.docente)
@@ -2930,12 +3101,17 @@ class AccesoYAdministracion(TestCase):
         archivo, = crear_copias([Alcance(personal=True, administracion=True)])
         copia, documentos = leer_copia(archivo.parent.name, archivo.name)
         admin = documentos["administracion.json"]
+        admin.pop("nombramientos")
+        categorias = {fila["persona_id"]: fila["categoria"] for fila in documentos["personal.json"].pop("figuras")}
+        for fila in documentos["personal.json"]["personas"]:
+            fila["categoria"] = categorias.get(fila["email"])
         admin.pop("incidencias")
         admin.pop("escuelas_upm")
         for general in admin["general"]:
             del general["max_grupos_grado"], general["max_grupos_master"]
         for fase in admin["fases"]:
-            del fase["publicar_api"]
+            fase["editar_cargos"] = False
+            del fase["publicar_api"], fase["ver_tutorias"]
         admin["general"][0]["codigo_departamento"] = "D271"
         for version in (4, 3, 2, 1):
             with self.subTest(version=version):
@@ -2950,7 +3126,10 @@ class AccesoYAdministracion(TestCase):
                     admin["apiupm"] = [{"id": 1, "endpoint": ConfiguracionApiUPM().endpoint, "departamento": "D271"}]
                 if version == 1:
                     # Las categorías se referenciaban por id y los permisos de PTGAS estaban en personal.json.
-                    documentos["personal.json"]["personas"] = filas(Persona, {})
+                    documentos["personal.json"]["personas"] = [
+                        {**fila, "categoria_id": Persona.objects.get(email=fila["email"]).categoria.pk
+                         if categorias.get(fila["email"]) else None} for fila in filas(Persona, {})
+                    ]
                     documentos["administracion.json"].pop("permisos_ptgas")
                     del manifiesto["alcance"]
                     manifiesto.update(tipo="general", cursos=[])
@@ -3011,6 +3190,73 @@ class CargaInicial(TestCase):
         self.assertFalse(Persona.objects.get(username="docente.pruebas@upm.es").is_active)
 
 class CorreoLocal(SimpleTestCase):
+    def solicitud_correo(self, tls="starttls"):
+        solicitud = Mock(path="/acceso")
+        solicitud.server.clave = b"Bearer prueba"
+        solicitud.server.capturas = None
+        solicitud.server.origen = "https://pruebas.example.org/gestion"
+        solicitud.server.configuracion.read_text.return_value = json.dumps({
+            "destinatariosPermitidos": ["destino@upm.es"], "envioHabilitado": True,
+            "smtp": {"servidor": "smtp.example.org", "puerto": 465 if tls == "tls" else 587,
+                     "tls": tls, "verificarCertificado": True, "remitente": "origen@upm.es",
+                     "usuario": "origen@upm.es", "contrasena": "clave-privada"},
+        })
+        cuerpo = json.dumps({"destinatario": "destino@upm.es", "token": "x" * 43}).encode()
+        solicitud.headers.get.side_effect = {"Authorization": "Bearer prueba", "Content-Length": str(len(cuerpo))}.get
+        solicitud.headers.get_content_type.return_value = "application/json"
+        solicitud.rfile = io.BytesIO(cuerpo)
+        return solicitud
+
+    @patch("correo_local.descontar_cuota", return_value=True)
+    def test_entrega_smtp_aceptada(self, cuota):
+        solicitud = self.solicitud_correo()
+        with patch("correo_local.smtplib.SMTP") as smtp, self.assertLogs("correo_local") as registro:
+            Solicitud.do_POST(solicitud)
+        cuota.assert_called_once()
+        smtp.return_value.starttls.assert_called_once()
+        smtp.return_value.login.assert_called_once()
+        smtp.return_value.send_message.assert_called_once()
+        solicitud.responder.assert_called_once_with(204)
+        self.assertIn("aceptado por SMTP", registro.output[0])
+
+    @patch("correo_local.descontar_cuota", return_value=True)
+    def test_diagnostico_smtp_sin_datos_privados(self, cuota):
+        privado = "clave-privada destino@upm.es " + "x" * 43
+        for paso, error, etapa, detalle in [
+            ("SMTP", TimeoutError(privado), "conexión", "tiempo de espera agotado"),
+            ("SMTP_SSL", ssl.SSLCertVerificationError(privado), "conexión TLS directa", "certificado"),
+            ("starttls", smtplib.SMTPServerDisconnected(privado), "negociación STARTTLS", "SMTPServerDisconnected"),
+            ("login", smtplib.SMTPAuthenticationError(535, privado.encode()), "autenticación", "código 535"),
+            ("send_message", smtplib.SMTPRecipientsRefused({"destino@upm.es": (550, privado.encode())}),
+             "entrega", "código 550"),
+            ("__exit__", smtplib.SMTPResponseException(421, privado.encode()), "cierre", "código 421"),
+        ]:
+            with self.subTest(paso=paso), patch("correo_local.smtplib.SMTP") as smtp, \
+                    patch("correo_local.smtplib.SMTP_SSL") as directo:
+                solicitud = self.solicitud_correo("tls" if paso == "SMTP_SSL" else "starttls")
+                fallo = {"SMTP": smtp, "SMTP_SSL": directo}.get(paso)
+                if fallo is None:
+                    fallo = getattr(smtp.return_value, paso)
+                fallo.side_effect = error
+                with self.assertLogs("correo_local", level="WARNING") as registro:
+                    Solicitud.do_POST(solicitud)
+                cuota.assert_called()
+                solicitud.responder.assert_called_once_with(503)
+                salida = " ".join(registro.output)
+                self.assertIn(etapa, salida)
+                self.assertIn(detalle, salida)
+                for dato in privado.split() + ["origen@upm.es"]:
+                    self.assertNotIn(dato, salida)
+
+    def test_json_invalido_indica_posicion_sin_mostrar_contenido(self):
+        solicitud = self.solicitud_correo()
+        solicitud.server.configuracion.read_text.return_value = '{\n"contrasena": privada}'
+        with self.assertLogs("correo_local", level="WARNING") as registro:
+            Solicitud.do_POST(solicitud)
+        solicitud.responder.assert_called_once_with(503)
+        self.assertIn("línea 2, columna", registro.output[0])
+        self.assertNotIn("privada", registro.output[0])
+
     def test_mysql_consulta_la_cuenta_en_cada_solicitud(self):
         config = {"cuentasMySQL": {"base": "dlsiis_correo", "usuario": "proxy", "contrasena": "clave-prueba"}}
         correo = "docente.pruebas@upm.es"

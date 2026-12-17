@@ -56,10 +56,20 @@ def _enviar_enlace(email):
         token = secrets.token_urlsafe(32)
         digest = huella(token)
         with transaction.atomic():
-            persona = Persona.objects.select_for_update().filter(email=email, is_active=True).first()
+            persona = Persona.objects.select_for_update().filter(email=email, is_active=True, cuenta_administrativa=False).first()
             if not persona:
                 return
             EnlaceAcceso.objects.create(huella=digest, persona=persona, caduca=timezone.now() + timedelta(minutes=30))
+        if settings.MAIL_CAPTURE_DIR is not None:
+            from correo_local import entregar, mensaje
+
+            try:
+                carta = mensaje(settings.BASE_URL, "gestion-docencia.pruebas@upm.es", email, token)
+                entregar(carta, {}, settings.MAIL_CAPTURE_DIR)
+            except (OSError, ValueError):
+                EnlaceAcceso.objects.filter(huella=digest).delete()
+                logger.error("No se pudo guardar la captura local del correo de acceso.")
+            return
         request = Request(
             settings.MAIL_SERVICE_URL,
             data=json.dumps({"destinatario": email, "token": token}).encode(),
@@ -87,7 +97,7 @@ def consumir_enlace(token):
     if enlace is None:
         return None
     persona = Persona.objects.select_for_update().get(pk=enlace.persona_id)
-    if persona.is_active and EnlaceAcceso.objects.filter(huella=digest, caduca__gt=timezone.now()).delete()[0]:
+    if persona.is_active and not persona.cuenta_administrativa and EnlaceAcceso.objects.filter(huella=digest, caduca__gt=timezone.now()).delete()[0]:
         return persona
     return None
 

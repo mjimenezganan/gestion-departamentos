@@ -3,7 +3,8 @@
 {% block titulo %}Horarios de tutorías{% endblock %}
 {% block titulo_herramienta %}<div><h1>Horarios de tutorías</h1><p>{{ profesor.get_full_name }} · {{ curso_actual }}</p></div>{% endblock %}
 {% block contenido %}
-{% if user.administra %}<a class="atras" href="{% url 'tutorias' %}">← Todos los horarios</a>{% endif %}
+{% if consulta %}<a class="atras" href="{% if user.administra %}{% url 'tutorias' %}{% else %}{% url 'horarios' %}{% endif %}{% querystring %}">← Todos los horarios</a>{% endif %}
+{% include 'personas/fecha_horario.html' %}
 {% if formset %}
   <script defer src="{% static 'personas/tutorias.js' %}"></script>
   {% if form_importacion %}
@@ -41,14 +42,14 @@
     </div>
     <section class="resumen-tutorias" aria-label="Resumen del horario">
       <div>
-        <p><strong>Horas semanales previstas</strong> {{ profesor.horas_tutorias }} h · <strong>Total del horario</strong> <output data-total-tutorias>{{ total }}</output></p>
+        <p><strong>Horas semanales previstas</strong> {{ previstas }} h · <strong>Total del horario</strong> <output data-total-tutorias>{{ total }}</output></p>
         <p class="ayuda" data-aviso-tutorias aria-live="polite">{% if not horario_completo %}{% if user.administra %}El horario difiere de las horas previstas. Puedes guardarlo igualmente.{% else %}Completa las horas previstas para guardar el horario.{% endif %}{% endif %}</p>
       </div>
       <button class="boton boton-icono" type="submit" {% if not user.administra and not horario_completo %}disabled{% endif %} data-guardar-tutorias title="Guardar horario" aria-label="Guardar horario">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
     </section>
   </form>
 {% else %}
-  <p><strong>Horas semanales previstas</strong> {{ profesor.horas_tutorias }} h · <strong>Total del horario</strong> {{ total }}</p>
+  <p><strong>Horas semanales previstas</strong> {{ previstas }} h · <strong>Total del horario</strong> {{ total }}</p>
   {% if user.administra and not horario_completo %}<p class="aviso">El horario difiere de las horas previstas.</p>{% endif %}
   <section class="panel listado" aria-label="Horario semanal"><div class="tabla-scroll tabla-corta" tabindex="0"><table>
     <thead><tr><th scope="col">Día</th><th scope="col">Horario</th></tr></thead>

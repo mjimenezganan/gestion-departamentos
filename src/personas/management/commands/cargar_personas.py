@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from personas.forms import correo_upm
-from personas.models import Area, Cargo, CargoAnual, Categoria, Curso, DocenteCurso, Persona, Responsabilidad
+from personas.models import Area, Cargo, Nombramiento, PeriodoCategoria, Categoria, Curso, DocenteCurso, Persona, Responsabilidad
 from personas.seguridad import auditar, bloquear_responsabilidades
 
 
@@ -34,6 +34,10 @@ class Command(BaseCommand):
         for codigo, datos in data["cargosPosibles"].items():
             if codigo == "coordinador_pie":
                 continue
+            if codigo in roles:
+                Cargo.objects.filter(pk=codigo, anexo="").update(
+                    anexo=datos.get("anexo", ""), apartado=datos.get("apartado", ""),
+                )
             Cargo.objects.get_or_create(codigo=codigo, defaults={
                 "nombre": datos["nombre"], "anexo": datos.get("anexo", ""), "apartado": datos.get("apartado", ""),
             })
@@ -53,6 +57,8 @@ class Command(BaseCommand):
                     raise CommandError(f"El despacho de {registro['nombreCompleto']} supera la longitud admitida.")
                 if coincidencias:
                     persona = coincidencias[0]
+                    if persona.cuenta_administrativa:
+                        raise CommandError("El correo de la ficha pertenece a una cuenta independiente.")
                     if (options["actualizar_despachos"] and despacho and persona.despacho != despacho
                             and persona.colectivo == Persona.Colectivo.PROFESORADO):
                         persona.despacho = despacho
@@ -62,19 +68,22 @@ class Command(BaseCommand):
                     continue
                 persona = Persona.objects.create_user(
                     username=email, email=email, first_name=registro["nombre"], last_name=registro["apellidos"],
-                    colectivo=colectivo, categoria=categoria, area_id=registro.get("codigoArea"), despacho=despacho,
+                    colectivo=colectivo, area_id=registro.get("codigoArea"), despacho=despacho,
                     ptgas_autorizado=colectivo == Persona.Colectivo.PTGAS,
                 )
+                if categoria:
+                    PeriodoCategoria.objects.create(persona=persona, categoria=categoria)
                 if colectivo == Persona.Colectivo.PROFESORADO:
                     DocenteCurso.objects.create(curso=curso, persona=persona, nombre=persona.get_full_name(),
                                                 tipo=DocenteCurso.Tipo.INTERNO)
                 for codigo in registro["cargos"]:
                     if codigo in roles:
                         if roles[codigo].titular_id is None and colectivo == Persona.Colectivo.PROFESORADO:
+                            Nombramiento.objects.create(persona=persona, cargo_id=codigo)
                             roles[codigo].titular = persona
                             roles[codigo].save(update_fields=["titular"])
                     elif codigo != "coordinador_pie":
-                        CargoAnual.objects.create(curso=curso, persona=persona, cargo_id=codigo)
+                        Nombramiento.objects.create(persona=persona, cargo_id=codigo)
                 auditar(None, persona, "carga_inicial")
                 creadas += 1
         self.stdout.write(self.style.SUCCESS(f"Personas incorporadas: {creadas}."))

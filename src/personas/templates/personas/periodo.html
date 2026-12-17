@@ -1,0 +1,20 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Historial profesional{% endblock %}
+{% block titulo_herramienta %}<div><h1>{% if tipo == 'cargo' %}Cargo{% else %}Categoría profesional{% endif %}</h1><p>{{ persona.get_full_name }}</p></div>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <a class="atras" href="{% url 'editar' persona.pk %}">← Volver a la ficha</a>
+  <form method="post">{% csrf_token %}
+  {% if confirmar %}
+    <p>¿Quieres eliminar este periodo del historial?</p>
+    <input type="hidden" name="confirmar" value="1">
+    <button class="boton" name="accion" value="borrar">Confirmar eliminación</button>
+  {% else %}
+    <p>Deja el inicio vacío si se desconoce y el fin vacío si continúa. El último día está incluido.</p>
+    {% include 'personas/campos.html' %}
+    <div class="acciones"><button class="boton">Guardar</button>
+    {% if borrable %}<button class="boton secundario" name="accion" value="borrar" formnovalidate>Eliminar periodo</button>{% endif %}</div>
+  {% endif %}
+  </form>
+</section>
+{% endblock %}

@@ -7,7 +7,7 @@
   <title>{% block titulo %}Gestión de Docencia{% endblock %} · {{ departamento_propio.siglas_departamento }}</title>
   {% if departamento_propio.marca_dlsiis %}
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'personas/favicon.png' %}">
-  <link rel="icon" type="image/svg+xml" sizes="any" href="{% static 'logo/dlsiis-simbolo.svg' %}">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="{% static 'logo/departamento-simbolo.svg' %}">
   {% endif %}
   <link rel="stylesheet" href="{% static 'personas/estilo.css' %}">
   {% block estilos %}{% endblock %}
@@ -29,40 +29,46 @@
           {% endif %}
         </a>
         {% if user.is_authenticated %}
-        <nav aria-label="Navegación principal" class="cuenta">
-          <details class="menu-grupo"><summary>Personal</summary><div>
-            {% if user.administra %}<a href="{% url 'directorio' %}">Personal del Departamento</a>{% else %}<a href="{% url 'mi_ficha' %}">Mi ficha</a>{% endif %}
-            {% if mostrar_tutorias %}<a href="{% url 'tutorias' %}">Horarios de tutorías</a>{% endif %}
-          </div></details>
-          {% if mostrar_catalogo or mostrar_tribunales or mostrar_autorizaciones or mostrar_carga_docente %}<details class="menu-grupo"><summary>Docencia</summary><div>
-            {% if mostrar_catalogo %}<a href="{% url 'catalogo_docente' %}">Asignaturas y Titulaciones</a>{% endif %}
-            {% if mostrar_tribunales %}<a href="{% url 'tribunales' %}">Coordinadores y Tribunales</a>{% endif %}
-            {% if mostrar_autorizaciones %}<a href="{% url 'colaboraciones' %}">Colaboraciones y Venias</a>{% endif %}
-            {% if mostrar_carga_docente %}<a href="{% url 'agrupaciones_docentes' %}">Carga docente</a>{% endif %}
-          </div></details>{% endif %}
-          {% if user.administra %}<a class="menu-directo" href="{% url 'administracion' %}">Administración</a>{% endif %}
           {% if cursos_disponibles and not configurar_fases_global %}<form class="selector-curso" method="post" action="{% url 'seleccionar_curso' %}" data-selector-curso>{% csrf_token %}
             <label for="curso">Curso</label>
             <select id="curso" name="curso">{% for curso in cursos_disponibles %}<option value="{{ curso.pk }}" {% if curso == curso_actual %}selected{% endif %}>{{ curso }}</option>{% endfor %}</select>
             <input type="hidden" name="volver" value="{{ request.get_full_path }}">
             <noscript><button type="submit" class="boton secundario">Cambiar</button></noscript>
           </form>{% endif %}
-          <div class="acciones-en-linea acciones-sesion">
+          <div class="identidad"><div class="acciones-en-linea acciones-sesion">
             <a class="boton boton-icono" href="{% url 'enviar_incidencia' %}" title="Enviar incidencia" aria-label="Enviar incidencia">{% include 'personas/icono_accion.html' with icono='sobre' only %}</a>
             <form action="{% url 'salir' %}" method="post">{% csrf_token %}<button class="boton boton-icono" type="submit" title="Salir" aria-label="Salir">{% include 'personas/icono_accion.html' with icono='salir' only %}</button></form>
-          </div>
-        </nav>
+          </div><span>{{ user.email }}</span></div>
+          <nav aria-label="Navegación principal" class="cuenta">
+            <button type="button" class="abrir-menu" aria-expanded="false" aria-controls="opciones-menu" hidden>
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16M2 10h16M2 16h16" stroke="currentColor" stroke-width="2"/></svg> Menú
+            </button>
+            <div class="opciones-menu" id="opciones-menu">
+              <a class="menu-directo" href="{% url 'inicio' %}"{% if seccion == "inicio" %} aria-current="page"{% endif %}>Inicio</a>
+              <details class="menu-grupo"><summary{% if seccion == "personal" %} aria-current="true"{% endif %}>Personal</summary><div>
+                {% if user.administra %}<a href="{% url 'directorio' %}">Personal del Departamento</a>{% else %}<a href="{% url 'mi_ficha' %}">Mi ficha</a>{% if user.colectivo == 'pdi' %}<a href="{% url 'profesorado' %}">Profesorado</a>{% endif %}{% endif %}
+                {% if mostrar_tutorias %}<a href="{% url 'tutorias' %}">Horarios de tutorías</a>{% if not user.administra and curso_actual.fase.ver_tutorias %}<a href="{% url 'horarios' %}">Tutorías del profesorado</a>{% endif %}{% endif %}
+              </div></details>
+              {% if mostrar_catalogo or mostrar_tribunales or mostrar_autorizaciones or mostrar_carga_docente %}<details class="menu-grupo"><summary{% if seccion == "docencia" %} aria-current="true"{% endif %}>Docencia</summary><div>
+                {% if mostrar_catalogo %}<a href="{% url 'catalogo_docente' %}">Asignaturas y Titulaciones</a>{% endif %}
+                {% if mostrar_tribunales %}<a href="{% url 'tribunales' %}">Coordinadores y Tribunales</a>{% endif %}
+                {% if mostrar_autorizaciones %}<a href="{% url 'colaboraciones' %}">Colaboraciones y Venias</a>{% endif %}
+                {% if mostrar_carga_docente %}<a href="{% url 'agrupaciones_docentes' %}">Carga docente</a>{% endif %}
+              </div></details>{% endif %}
+              {% if user.administra %}<a class="menu-directo"{% if seccion == "administracion" %} aria-current="true"{% endif %} href="{% url 'administracion' %}">Administración</a>{% endif %}
+              {% if user.ocupa_cargo_directivo %}
+              <div class="cabecera-modo">
+                <form method="post" action="{% url 'modo_profesor' %}" data-modo-profesor>{% csrf_token %}
+                  <input type="hidden" name="volver" value="{{ request.get_full_path }}">
+                  <label><input type="checkbox" name="activar" value="1" {% if user.modo_profesor %}checked{% endif %}> Modo profesor</label>
+                  <noscript><button class="boton secundario" type="submit">Aplicar</button></noscript>
+                </form>
+              </div>
+              {% endif %}
+            </div>
+          </nav>
         {% endif %}
       </div>
-      {% if user.is_authenticated and user.ocupa_cargo_directivo %}
-      <div class="ancho cabecera-modo">
-        <form method="post" action="{% url 'modo_profesor' %}" data-modo-profesor>{% csrf_token %}
-          <input type="hidden" name="volver" value="{{ request.get_full_path }}">
-          <label><input type="checkbox" name="activar" value="1" {% if user.modo_profesor %}checked{% endif %}> Modo profesor</label>
-          <noscript><button class="boton secundario" type="submit">Aplicar</button></noscript>
-        </form>
-      </div>
-      {% endif %}
     </header>
     {% if fases_curso and not configurar_fases_global %}<nav class="ancho fases" aria-label="Fases del curso"><ol>
       {% for fase in fases_curso %}<li {% if fase == curso_actual.fase %}aria-current="step"{% endif %}>

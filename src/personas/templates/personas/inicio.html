@@ -60,6 +60,6 @@
       {% endif %}
     </section>
   {% endif %}
-  {% if user.administra %}<section class="panel"><h2><a href="{% url 'directorio' %}">Personal del Departamento</a></h2><p>Mantén las fichas y los cargos del curso.</p></section><section class="panel"><h2><a href="{% url 'administracion' %}">Administración</a></h2><p>Configura cursos y valores de formularios.</p></section>{% else %}<section class="panel"><h2><a href="{% url 'mi_ficha' %}">Mi ficha</a></h2><p>Consulta tus datos y cargos.</p></section>{% endif %}
+  {% if user.administra %}<section class="panel"><h2><a href="{% url 'directorio' %}">Personal del Departamento</a></h2><p>Mantén las fichas y el historial profesional.</p></section><section class="panel"><h2><a href="{% url 'administracion' %}">Administración</a></h2><p>Configura cursos y valores de formularios.</p></section>{% else %}<section class="panel"><h2><a href="{% url 'mi_ficha' %}">Mi ficha</a></h2><p>Consulta tus datos y cargos.</p></section>{% endif %}
 </div>
 {% endblock %}

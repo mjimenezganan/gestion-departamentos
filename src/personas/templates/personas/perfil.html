@@ -1,18 +1,19 @@
 {% extends 'personas/base.html' %}
-{% block titulo %}Mi ficha{% endblock %}
-{% block titulo_herramienta %}<div><h1>Mi ficha</h1><p>{{ user.get_full_name }}</p></div>{% endblock %}
+{% block titulo %}{% if directorio %}Ficha docente{% else %}Mi ficha{% endif %}{% endblock %}
+{% block titulo_herramienta %}<div><h1>{% if directorio %}Ficha docente{% else %}Mi ficha{% endif %}</h1><p>{{ persona.get_full_name }}</p></div>{% endblock %}
 {% block contenido %}
+{% if directorio %}<a class="atras" href="{% url 'profesorado' %}{% querystring %}">← Profesorado</a>{% endif %}
 <section class="panel estrecho">
   <dl class="ficha">
-    <dt>Correo UPM</dt><dd>{{ user.email }}</dd>
-    <dt>Colectivo</dt><dd>{{ user.get_colectivo_display }}</dd>
-    {% if user.categoria %}<dt>Categoría</dt><dd>{{ user.categoria }}</dd>{% endif %}
-    {% if user.colectivo == 'pdi' %}
-      <dt>Despacho</dt><dd>{{ user.despacho|default:"—" }}</dd>
-      <dt>Horas semanales de tutorías</dt><dd>{{ user.horas_tutorias }} h</dd>
+    <dt>Correo UPM</dt><dd>{{ persona.email }}</dd>
+    <dt>Colectivo</dt><dd>{{ persona.get_colectivo_display }}</dd>
+    {% if persona.categoria %}<dt>Categoría</dt><dd>{{ persona.categoria }}</dd>{% endif %}
+    {% if persona.colectivo == 'pdi' %}
+      <dt>Despacho</dt><dd>{{ persona.despacho|default:"—" }}</dd>
+      <dt>Horas semanales de tutorías</dt><dd>{{ persona.horas_tutorias }} h</dd>
     {% endif %}
-    {% if user.area %}<dt>Área de conocimiento</dt><dd>{{ user.area }}</dd>{% endif %}
-    {% if cargos %}<dt>Cargos del curso</dt><dd>{% for anual in cargos %}{{ anual.cargo }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+    {% if persona.area %}<dt>Área de conocimiento</dt><dd>{{ persona.area }}</dd>{% endif %}
   </dl>
 </section>
+{% include 'personas/historial.html' %}
 {% endblock %}

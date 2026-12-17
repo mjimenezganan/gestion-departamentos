@@ -1,7 +1,8 @@
 from django import forms
 from django.core.validators import RegexValidator
+from django.utils import timezone
 
-from .models import Cargo, CargoAnual, Persona, Responsabilidad
+from .models import Nombramiento, PeriodoCategoria, Persona, Responsabilidad
 
 
 def correo_upm(valor):
@@ -29,37 +30,20 @@ class AccesoLocal(forms.Form):
 
 
 class PersonaForm(forms.ModelForm):
-    cargos_anuales = forms.ModelMultipleChoiceField(
-        label="Cargos del curso", queryset=Cargo.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
-    )
-
     class Meta:
         model = Persona
-        fields = ["first_name", "last_name", "email", "colectivo", "categoria", "area", "despacho", "cargos_anuales", "is_active"]
-        labels = {"is_active": "Acceso habilitado", "area": "Área de conocimiento", "categoria": "Categoría"}
+        fields = ["first_name", "last_name", "email", "colectivo", "area", "despacho", "is_active"]
+        labels = {"is_active": "Acceso habilitado", "area": "Área de conocimiento"}
 
     def __init__(self, *args, curso, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["email"].max_length = 150
         self.fields["is_active"].help_text = "Al desmarcarlo se da de baja el acceso, se cierran las sesiones y se conserva la ficha y su historial."
-        if curso is None:
-            del self.fields["cargos_anuales"]
-            return
-        self.fields["cargos_anuales"].disabled = not curso.fase.editar_cargos
-        self.fields["cargos_anuales"].queryset = Cargo.objects.exclude(
-            pk__in=[*Responsabilidad.Tipo.values, "coordinador_pie"],
-        )
-        if self.instance.pk:
-            self.initial["cargos_anuales"] = list(CargoAnual.objects.filter(
-                persona=self.instance, curso=curso,
-            ).values_list("cargo_id", flat=True))
 
     def clean_email(self):
         email = correo_upm(self.cleaned_data["email"])
         if len(email) > 150:
             raise forms.ValidationError("El correo debe tener como máximo 150 caracteres.")
-        if email in Responsabilidad.CORREOS.values():
-            raise forms.ValidationError("Introduce el correo nominativo de la persona.")
         if Persona.objects.exclude(pk=self.instance.pk).filter(username=email).exists():
             raise forms.ValidationError("Ese correo ya está reservado como usuario de otra cuenta.")
         return email
@@ -67,7 +51,7 @@ class PersonaForm(forms.ModelForm):
     def clean(self):
         datos = super().clean()
         if datos.get("colectivo") == Persona.Colectivo.PTGAS:
-            datos.update(categoria=None, area=None, despacho="", cargos_anuales=[])
+            datos.update(area=None, despacho="")
         return datos
 
 
@@ -84,11 +68,54 @@ class CredencialForm(forms.Form):
         return data
 
 
-class TraspasoForm(CredencialForm):
+class CuentaForm(CredencialForm):
+    email = forms.EmailField(label="Correo de la cuenta", max_length=150)
+    field_order = ["email", "clave", "repetir"]
+
+    def clean_email(self):
+        return self.cleaned_data["email"].strip().lower()
+
+
+class TraspasoForm(forms.Form):
     titular = forms.ModelChoiceField(label="Titular", queryset=Persona.objects.none())
-    field_order = ["titular", "clave", "repetir"]
+    fecha = forms.DateField(label="Primer día del nuevo titular", initial=timezone.localdate,
+                            widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["titular"].queryset = Persona.objects.filter(is_active=True, colectivo=Persona.Colectivo.PROFESORADO)
         self.fields["titular"].label_from_instance = lambda persona: persona.get_full_name()
+
+
+class FiguraForm(forms.ModelForm):
+    class Meta:
+        model = PeriodoCategoria
+        fields = ["categoria", "inicio", "fin"]
+        widgets = {campo: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}) for campo in ("inicio", "fin")}
+
+
+class NombramientoForm(forms.ModelForm):
+    sucesor = forms.ModelChoiceField(label="Titular al día siguiente", queryset=Persona.objects.none(), required=False)
+
+    class Meta:
+        model = Nombramiento
+        fields = ["cargo", "inicio", "fin"]
+        widgets = FiguraForm.Meta.widgets
+
+    def __init__(self, *args, dirige, **kwargs):
+        super().__init__(*args, **kwargs)
+        cargo = self.fields["cargo"]
+        if self.instance.directivo:
+            cargo.disabled = True
+        elif dirige and not self.instance.pk:
+            cargo.help_text = ("Para un relevo de Dirección o Secretaría, edita el mandato del titular actual. "
+                               "Aquí puedes registrar mandatos anteriores sin dejar vacantes.")
+        else:
+            cargo.queryset = cargo.queryset.exclude(pk__in=Responsabilidad.Tipo.values)
+        if self.instance.directivo and self.instance.vigente and not self.instance.fin:
+            campo = self.fields["sucesor"]
+            campo.queryset = Persona.objects.filter(is_active=True, colectivo="pdi").exclude(pk=self.instance.persona_id)
+            campo.label_from_instance = lambda p: p.get_full_name()
+            campo.help_text = "Obligatorio al fijar el último día."
+        else:
+            del self.fields["sucesor"]

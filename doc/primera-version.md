@@ -36,7 +36,7 @@ src/operacion/prueba-lite.sh
 
 El script crea `.venv/` con Django y Argon2, crea `private/`, aplica las migraciones, carga las personas de prueba y arranca el servidor en <http://127.0.0.1:8000>. Se puede repetir sin efectos: las personas ya cargadas no se duplican. `--reiniciar` borra antes la base `private/desarrollo.sqlite3` para empezar de cero. Variables opcionales: `PYTHON` (intérprete base, por defecto `python3`) y `PUERTO`.
 
-Para entrar como Dirección, crear una contraseña local con `.venv/bin/python src/manage.py credencial_local direccion.pruebas@upm.es`. Los demás accesos por correo necesitan el servicio de captura, que esta prueba no levanta. El mantenimiento de `.venv/` y `private/` queda fuera de Git.
+Para entrar como Dirección, crear una contraseña local con `.venv/bin/python src/manage.py credencial_local direccion.pruebas@upm.es`. Para acceder por correo, solicita un enlace con una ficha personal activa y abre el último archivo `.eml` en `private/correo-previa/capturas/`. La prueba local con SQLite guarda el mensaje directamente sin arrancar el proxy ni enviar correo real. El mantenimiento de `.venv/` y `private/` queda fuera de Git.
 
 Esta prueba omite `mysqlclient`, que requiere cabeceras de MySQL, y no sustituye al ensayo con MySQL de Docker.
 
@@ -52,9 +52,9 @@ Descarga la [copia completa de prueba](../examples/backup-prueba-completo.zip). 
 
 La base de producción se prepara con la copia de **Todo** que haya generado el Departamento en **Administración → Backup**. La [guía de despliegue](despliegue-servidor.md#primera-carga-en-el-servidor) describe la restauración en MySQL y el alta de las contraseñas locales de Dirección y Secretaría. Las fuentes y el procedimiento histórico de carga se custodian localmente en `datos-privados/`.
 
-El PTGAS usa sus cuentas UPM nominativas. Puede mantener las fichas, los cargos por curso y los valores de formularios. Los titulares pueden gestionar los permisos de PTGAS y traspasar los cargos desde el enlace del cargo en **Personal del Departamento**. El traspaso mantiene el identificador de acceso del cargo y registra una clave nueva que se entrega al titular entrante. El registro de cambios identifica al titular que inició sesión.
+El PTGAS usa sus cuentas UPM nominativas. Puede mantener las fichas, los historiales profesionales y los valores de formularios. Los titulares pueden gestionar los permisos de PTGAS y traspasar los cargos desde el enlace del cargo en **Personal del Departamento**. Las cuentas administrativas independientes se gestionan desde **Administración → Accesos**. El traspaso mantiene intactas esas cuentas. La auditoría identifica a la cuenta que ha iniciado la sesión.
 
-Las bajas conservan la ficha. Las credenciales y los enlaces pendientes se invalidan al desactivar una cuenta. Un traspaso revoca las sesiones afectadas y retira el acceso local de quien pierda su último permiso administrativo. Los cargos ordinarios se registran por curso sin aplicar reducciones de docencia.
+Las bajas conservan la ficha. Las credenciales y los enlaces pendientes se invalidan al desactivar una cuenta. Un traspaso revoca las sesiones afectadas y retira el acceso local de quien pierda su último permiso administrativo. Los cargos ordinarios se registran por periodos sin aplicar reducciones de docencia.
 
 **Inicio** muestra las acciones disponibles para la persona y el curso seleccionados. **Administración** aparece en el menú superior de las personas autorizadas y permite gestionar categorías y áreas y crear cursos. El estado **Acceso habilitado** permite iniciar sesión. Desmarcarlo conserva el historial y revoca el acceso. El profesorado sin permisos administrativos dispone de su propia ficha.
 
@@ -134,6 +134,6 @@ Ejecutar Gunicorn detrás de Apache en una interfaz local. Servir `/static/` des
 
 El proceso de correo escucha en `127.0.0.1` y acepta únicamente la solicitud autenticada de un correo de acceso. Iniciarlo con `python src/correo_local.py --config RUTA_PRIVADA --datos DIRECTORIO_PRIVADO`, con `DLSIIS_BASE_URL` y `DLSIIS_MAIL_KEY` coincidentes con la aplicación. En producción, el JSON privado configura SMTP y una conexión de solo lectura a la vista de cuentas UPM activas. Para una prueba de entrega, usa el perfil manual con un único buzón autorizado. [Configuración del correo para el despliegue](despliegue-servidor.md#servicio-local-de-correo)
 
-En aceptación, comprobar el enlace de un solo uso, el acceso por contraseña con el correo detenido, las sesiones tras reiniciar Gunicorn, el cambio de titular, la baja de una cuenta y la restauración de la base aislada. El [ADR 002](../arch/adr-002-persistencia-y-operacion.md) recoge los requisitos de persistencia y despliegue.
+En aceptación, comprobar el enlace de un solo uso, el acceso por contraseña con el correo detenido, las sesiones tras reiniciar Gunicorn, el cambio de titular, la baja de una cuenta y la restauración de la base aislada. Consulta el [procedimiento de despliegue y recuperación](despliegue-servidor.md).
 
 Configurar las copias consistentes diarias y antes de actualizaciones importantes con el mecanismo de MySQL del Departamento. Tras restaurar, con la aplicación detenida, ejecutar `python src/manage.py limpiar_accesos --tras-restaurar` y verificar los titulares y las credenciales habilitadas antes de reabrir el sitio.

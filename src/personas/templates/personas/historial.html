@@ -1,0 +1,4 @@
+{% if persona.colectivo == 'pdi' %}
+  {% include 'personas/periodos.html' with titulo='Cargos' tipo='cargo' filas=cargos %}
+  {% include 'personas/periodos.html' with titulo='Categorías profesionales' tipo='figura' filas=figuras %}
+{% endif %}

@@ -209,6 +209,17 @@ def tribunales_proponibles(actor, curso, registros):
     return tribunales_visibles(actor, registros)
 
 
+def seccion_menu(request):
+    ruta = request.path_info.strip("/").split("/", 1)[0]
+    if ruta in {"personas", "mi-ficha", "profesorado", "responsabilidades", "tutorias"}:
+        return "personal"
+    if ruta in {"catalogo-docente", "tribunales", "carga-docente", "colaboraciones-y-venias"}:
+        return "docencia"
+    if ruta == "administracion":
+        return "administracion"
+    return "inicio" if not ruta else ""
+
+
 def contexto_cursos(request):
     if not request.user.is_authenticated:
         return {}
@@ -219,7 +230,7 @@ def contexto_cursos(request):
     if fases and actor.cambia_fases:
         indice = next(i for i, fase in enumerate(fases) if fase.pk == curso.fase_id)
         proximas = [fase.pk for i, fase in enumerate(fases) if abs(i - indice) == 1]
-    return {"curso_actual": curso, "cursos_disponibles": Curso.objects.all(),
+    return {"seccion": seccion_menu(request), "curso_actual": curso, "cursos_disponibles": Curso.objects.all(),
             "mostrar_catalogo": bool(curso and acceso_catalogo(actor, curso)),
             "mostrar_tutorias": bool(curso and (actor.administra or actor.colectivo == Persona.Colectivo.PROFESORADO)),
             "editar_tutorias": bool(curso and curso.fase.permite_editar_tutorias(actor)),
@@ -289,10 +300,6 @@ def registrar_docente(curso, persona):
 def preparar_curso(curso):
     anterior = Curso.objects.select_for_update().filter(pk=curso.inicio - 1).first()
     if anterior:
-        CargoAnual.objects.bulk_create([
-            CargoAnual(curso=curso, persona_id=asignacion.persona_id, cargo_id=asignacion.cargo_id)
-            for asignacion in CargoAnual.objects.filter(curso=anterior)
-        ])
         DocenteCurso.objects.bulk_create([
             DocenteCurso(curso=curso, tipo=externo.tipo, nombre=externo.nombre,
                          departamento=externo.departamento, escuela_id=externo.escuela_id,

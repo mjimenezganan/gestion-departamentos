@@ -34,8 +34,9 @@ PERMISOS = {
         ("Copiar tribunales", "Permite importarlos de otro curso y preparar los del curso anterior al entrar en una fase que lo habilite.",
          False, "copiar_tribunales"),
     ),
-    "Personal del Departamento": (("Editar cargos del curso", "", False, "editar_cargos"),),
+
     "Horarios de tutorías": (
+        ("Consultar todos los horarios", "El horario propio siempre está disponible.", "ver_tutorias", True),
         ("Editar tutorías", "El profesorado solo puede editar sus propios horarios.", "editar_tutorias", "administrar_tutorias"),
     ),
     "Colaboraciones y Venias": (

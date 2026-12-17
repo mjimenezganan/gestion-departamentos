@@ -2,16 +2,17 @@
 {% block titulo %}Horarios de tutorías{% endblock %}
 {% block titulo_herramienta %}<div><h1>Horarios de tutorías</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
 {% block contenido %}
+{% include 'personas/fecha_horario.html' %}
 <section class="panel listado" aria-label="Horarios del profesorado">
   <div class="tabla-scroll" tabindex="0"><table>
     <thead><tr><th scope="col">Profesorado</th><th scope="col">Tutorías presenciales</th><th scope="col">Horas previstas</th><th scope="col">Horas registradas</th></tr></thead>
-    <tbody>{% for docente, total, diferencia in filas %}
+    <tbody>{% for docente, previstas, total, diferencia in filas %}
       <tr data-fila-enlace>
-        <th scope="row"><a data-destino-fila href="{% url 'editar_tutorias' docente.pk %}">{{ docente.get_full_name }}</a></th>
+        <th scope="row"><a data-destino-fila href="{% if docente.pk == user.pk and not user.administra %}{% url 'tutorias' %}{% else %}{% url 'editar_tutorias' docente.pk %}{% endif %}{% querystring %}">{{ docente.get_full_name }}</a></th>
         <td>{% for tutoria in docente.tutorias_del_curso %}
           <div>{{ tutoria.get_dia_display }} {{ tutoria.inicio|time:'H:i' }}–{{ tutoria.fin|time:'H:i' }}</div>
         {% empty %}Sin tutorías registradas{% endfor %}</td>
-        <td>{{ docente.horas_tutorias }} h</td><td>{{ total }}{% if diferencia %}<small>Total distinto de las horas previstas</small>{% endif %}</td>
+        <td>{{ previstas }} h</td><td>{{ total }}{% if diferencia %}<small>Total distinto de las horas previstas</small>{% endif %}</td>
       </tr>
     {% empty %}<tr><td colspan="4">No hay profesorado registrado.</td></tr>{% endfor %}</tbody>
   </table></div>

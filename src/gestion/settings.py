@@ -103,6 +103,11 @@ STATIC_URL = f"{base.path}/static/"
 STATIC_ROOT = ROOT / "staticfiles"
 STATICFILES_DIRS = [("logo", ROOT / "logo" / "svg")]
 BACKUP_ROOT = ROOT / "backup"
+# La prueba SQLite funciona sin un proceso de correo ni conexiones SMTP.
+MAIL_CAPTURE_DIR = None
+if (DEVELOPMENT and DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3"
+        and base.hostname in {"localhost", "127.0.0.1"} and not os.getenv("DLSIIS_MAIL_URL")):
+    MAIL_CAPTURE_DIR = ROOT / "private" / "correo-previa" / "capturas"
 MAIL_SERVICE_URL = os.getenv("DLSIIS_MAIL_URL", "http://127.0.0.1:8765/acceso")
 MAIL_SERVICE_KEY = os.getenv("DLSIIS_MAIL_KEY", "development-mail-only" if DEVELOPMENT else "")
 if not DEVELOPMENT and len(MAIL_SERVICE_KEY) < 32:

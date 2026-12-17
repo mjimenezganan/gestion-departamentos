@@ -1,6 +1,4 @@
-{% if campo.name == 'cargos_anuales' %}
-    <fieldset class="campo" data-profesorado><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}</fieldset>
-  {% elif campo.name == 'periodos' %}
+{% if campo.name == 'periodos' %}
     <fieldset class="campo casilla"><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}</fieldset>
   {% elif campo.field.widget.input_type == 'checkbox' %}
     <div class="campo casilla">{{ campo }} {{ campo.label_tag }}

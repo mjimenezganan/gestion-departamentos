@@ -1,3 +1,4 @@
+from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 
 from django import forms
@@ -7,15 +8,38 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .cursos import bloquear_curso, exigir_curso_actual
 from .ediciones import avisar_edicion_interrumpida, fase_del_formulario, identificador_edicion
 from .horarios import duracion, total_minutos
-from .models import Curso, Persona, Tutoria
+from .models import Curso, Persona, Tutoria, VersionHorario
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente
+
+
+def serializar_tramos(tramos):
+    return [[t.dia, t.inicio.isoformat(), t.fin.isoformat()] for t in tramos]
+
+
+def recuperar_tramos(datos):
+    return [Tutoria(dia=dia, inicio=time.fromisoformat(inicio), fin=time.fromisoformat(fin))
+            for dia, inicio, fin in datos]
+
+
+def horarios_en_fecha(curso, fecha):
+    # Cada cambio conserva el estado anterior. El primer cambio posterior
+    # al día consultado contiene el horario que cerró ese día en Madrid.
+    if not fecha:
+        return {}
+    limite = timezone.make_aware(datetime.combine(fecha + timedelta(days=1), time.min))
+    horarios = {}
+    for version in VersionHorario.objects.filter(curso=curso, cambio__gte=limite).order_by("cambio", "pk"):
+        if version.persona_id not in horarios:
+            horarios[version.persona_id] = recuperar_tramos(version.tramos)
+    return horarios
 
 
 def version_horario(tutorias, curso, profesor):
@@ -84,16 +108,29 @@ def preparar_horario(tramos, profesor, actor):
 
 
 def profesorado_activo():
-    return Persona.objects.filter(colectivo=Persona.Colectivo.PROFESORADO, is_active=True).select_related("categoria")
+    return Persona.objects.filter(colectivo=Persona.Colectivo.PROFESORADO, is_active=True).prefetch_related("periodocategoria_set__categoria")
 
 
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
-def tutorias(request, pk=None):
+def tutorias(request, pk=None, listado=False):
     curso = exigir_curso_actual(request)
     actor = request.user
-    if actor.administra and pk is None:
+    consulta = actor.administra or (actor.colectivo == Persona.Colectivo.PROFESORADO and curso.fase.ver_tutorias)
+    if (listado or pk is not None) and not consulta:
+        raise PermissionDenied
+    fecha = None
+    if request.GET.get("fecha"):
+        try:
+            fecha = date.fromisoformat(request.GET["fecha"])
+        except ValueError:
+            raise PermissionDenied
+        if fecha > timezone.localdate() or request.method != "GET":
+            raise PermissionDenied
+    historico = horarios_en_fecha(curso, fecha)
+    contexto = {"fecha": fecha, "hoy": timezone.localdate(), "consulta": consulta}
+    if listado or (actor.administra and pk is None):
         if request.method == "POST":
             raise PermissionDenied
         docentes = profesorado_activo().prefetch_related(Prefetch(
@@ -101,15 +138,19 @@ def tutorias(request, pk=None):
         ))
         filas = []
         for docente in docentes:
+            docente.tutorias_del_curso = historico.get(docente.pk, docente.tutorias_del_curso)
             total = total_minutos(docente.tutorias_del_curso)
-            filas.append((docente, duracion(total), total != docente.horas_tutorias * 60))
-        return render(request, "personas/tutorias_listado.html", {"filas": filas})
+            previstas = docente.horas_tutorias_en(fecha or timezone.localdate())
+            filas.append((docente, previstas, duracion(total), total != previstas * 60))
+        return render(request, "personas/tutorias_listado.html", {**contexto, "filas": filas})
 
+    if pk is not None and not actor.administra and request.method == "POST":
+        raise PermissionDenied
     profesor = titular_horario(actor, pk)
     registros = Tutoria.objects.filter(curso=curso, persona=profesor)
-    existentes = list(registros)
+    existentes = historico.get(profesor.pk, list(registros))
     version = version_horario(existentes, curso, profesor)
-    objetivo = profesor.horas_tutorias * 60
+    objetivo = profesor.horas_tutorias_en(fecha or timezone.localdate()) * 60
     total = total_minutos(existentes)
     formset = None
     formulario_importacion = None
@@ -118,6 +159,8 @@ def tutorias(request, pk=None):
             bloquear_responsabilidades()
             curso = bloquear_curso(request)
             actor = actor_vigente(request)
+            if pk is not None and not actor.administra:
+                raise PermissionDenied
             if not curso.fase.permite_editar_tutorias(actor):
                 fase_anterior = fase_del_formulario(request, actor, curso, "tutorias", pk)
                 if fase_anterior is not None:
@@ -148,6 +191,9 @@ def tutorias(request, pk=None):
                 if formset.total is not None:
                     total = formset.total
                 if valido:
+                    if serializar_tramos(existentes) != serializar_tramos(formset.tramos):
+                        VersionHorario.objects.create(curso=curso, persona=profesor, cambio=timezone.now(),
+                                                      tramos=serializar_tramos(existentes))
                     registros.delete()
                     for tramo in formset.tramos:
                         tramo.persona, tramo.curso = profesor, curso
@@ -159,15 +205,16 @@ def tutorias(request, pk=None):
                     else:
                         messages.success(request, "Horario de tutorías guardado.")
                     return redirect("editar_tutorias", pk=pk) if pk else redirect("tutorias")
-    elif curso.fase.permite_editar_tutorias(actor):
+    elif not fecha and (actor.administra or pk is None) and curso.fase.permite_editar_tutorias(actor):
         formset = preparar_horario(existentes, profesor, actor)
     if formset is not None and formulario_importacion is None:
         opciones = ImportarHorarioForm(curso=curso, profesor=profesor)
         if opciones.fields["origen"].queryset.exists():
             formulario_importacion = opciones
     return render(request, "personas/tutorias.html", {
+        **contexto, "ultimo_cambio": VersionHorario.objects.filter(curso=curso, persona=profesor).first() if not fecha else None,
         "profesor": profesor, "tutorias": existentes, "formset": formset, "version": version,
-        "objetivo": objetivo, "total": duracion(total), "horario_completo": total == objetivo,
+        "previstas": objetivo // 60, "objetivo": objetivo, "total": duracion(total), "horario_completo": total == objetivo,
         "form_importacion": formulario_importacion,
         "edicion": identificador_edicion(actor, curso, "tutorias", pk) if formset is not None else "",
     })
@@ -175,8 +222,6 @@ def tutorias(request, pk=None):
 
 def titular_horario(actor, pk):
     if pk is not None:
-        if not actor.administra:
-            raise PermissionDenied
         return get_object_or_404(profesorado_activo(), pk=pk)
     if not actor.is_active or actor.colectivo != Persona.Colectivo.PROFESORADO:
         raise PermissionDenied

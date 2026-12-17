@@ -4,9 +4,9 @@
 {% block contenido %}
 <section class="panel formulario">
   <a class="atras" href="{% url 'directorio' %}{% querystring %}">← Personal del Departamento</a>
-  <dl class="ficha"><dt>Titular actual</dt><dd>{{ responsabilidad.titular.get_full_name|default:'Sin titular' }}</dd><dt>Usuario del cargo</dt><dd>{{ responsabilidad.correo }}</dd></dl>
-  <h2>Titular y credencial del cargo</h2>
-  <p>Al guardar podrás entregar la nueva clave al titular. La clave anterior y las sesiones afectadas quedarán revocadas. Las actuaciones se registran a nombre del titular.</p>
-  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar titular y clave" aria-label="Guardar titular y clave">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
+  <dl class="ficha"><dt>Titular actual</dt><dd>{{ responsabilidad.titular.get_full_name|default:'Sin titular' }}</dd></dl>
+  <h2>Cambio de titular</h2>
+  <p>El titular saliente conserva el cargo hasta el día anterior al indicado. El relevo actualiza los permisos personales. Las cuentas administrativas independientes se gestionan en Administración → Accesos.</p>
+  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar relevo" aria-label="Guardar relevo">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
 </section>
 {% endblock %}

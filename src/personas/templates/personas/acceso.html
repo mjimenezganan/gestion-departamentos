@@ -9,10 +9,10 @@
   <div class="panel acceso">
     <h2>Acceso institucional</h2>
     {% if enviado %}
-      <p class="aviso" role="status">Si la cuenta está habilitada, recibirás un enlace de un solo uso. Caduca en 30 minutos.</p>
+      <p class="aviso" role="status">{% if captura %}Si la cuenta personal está habilitada, abre el último archivo .eml de <code>private/correo-previa/capturas/</code> y pulsa el enlace de un solo uso.{% else %}Si la cuenta está habilitada, recibirás un enlace de un solo uso.{% endif %} Caduca en 30 minutos.</p>
       <a href="{% url 'acceso' %}">Volver a solicitar un enlace</a>
     {% else %}
-      <p>Te enviaremos un enlace a tu correo de la UPM.</p>
+      <p>{% if captura %}Prueba local. El enlace se guardará en <code>private/correo-previa/capturas/</code> sin enviar correo real.{% else %}Te enviaremos un enlace a tu correo de la UPM.{% endif %}</p>
       <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton" type="submit">Enviar enlace de acceso</button></form>
     {% endif %}
     <p class="pie-panel"><a href="{% url 'acceso_local' %}">Acceso administrativo con contraseña</a></p>

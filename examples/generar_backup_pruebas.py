@@ -47,9 +47,10 @@ def sembrar(m):
     coordinacion = m.Persona.objects.get(email="docente.pruebas@upm.es")
     baja = m.Persona.objects.create_user(
         username="baja.gestion.docencia.pruebas@upm.es", email="baja.gestion.docencia.pruebas@upm.es",
-        first_name="Docente de baja", last_name="de Pruebas", categoria=direccion.categoria,
+        first_name="Docente de baja", last_name="de Pruebas",
         area=direccion.area, is_active=False,
     )
+    m.PeriodoCategoria.objects.create(persona=baja, categoria=direccion.categoria)
     m.Incidencia.objects.create(autor=coordinacion, autor_nombre=coordinacion.get_full_name(),
                                 titulo="Incidencia de demostración", texto="Ejemplo de mensaje para Administración.")
     for anio, fase in CURSOS.items():

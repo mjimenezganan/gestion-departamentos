@@ -14,4 +14,5 @@
   <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar ficha" aria-label="Guardar ficha">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
   <script defer src="{% static 'personas/colectivo.js' %}"></script>
 </section>
+{% include 'personas/historial.html' with modificar=True %}
 {% endblock %}

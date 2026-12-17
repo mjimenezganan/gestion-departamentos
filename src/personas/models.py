@@ -4,6 +4,7 @@ from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Area(models.Model):
@@ -46,9 +47,9 @@ class Persona(AbstractUser):
     first_name = models.CharField("nombre", max_length=150)
     last_name = models.CharField("apellidos", max_length=150)
     colectivo = models.CharField(max_length=5, choices=Colectivo, default=Colectivo.PROFESORADO)
-    categoria = models.ForeignKey(Categoria, null=True, blank=True, on_delete=models.PROTECT)
     area = models.ForeignKey(Area, null=True, blank=True, on_delete=models.PROTECT)
     despacho = models.CharField("Despacho", max_length=80, blank=True)
+    cuenta_administrativa = models.BooleanField(default=False, editable=False)
     ptgas_autorizado = models.BooleanField(default=False)
     ptgas_gestiona_fases = models.BooleanField(default=False)
     revision_sesion = models.PositiveBigIntegerField(default=0)
@@ -58,8 +59,19 @@ class Persona(AbstractUser):
         ordering = ["last_name", "first_name", "pk"]
 
     @property
+    def categoria(self):
+        return self.categoria_en(timezone.localdate())
+
+    def categoria_en(self, fecha):
+        return next((p.categoria for p in self.periodocategoria_set.all() if p.incluye(fecha)), None)
+
+    @property
     def horas_tutorias(self):
-        categoria = self.categoria.nombre.strip().upper() if self.categoria else ""
+        return self.horas_tutorias_en(timezone.localdate())
+
+    def horas_tutorias_en(self, fecha):
+        figura = self.categoria_en(fecha)
+        categoria = figura.nombre.strip().upper() if figura else ""
         return 4 if categoria in {"L.D. AYUDANTE", "AYUDANTE"} else 6
 
     def _get_session_auth_hash(self, secret=None):
@@ -80,11 +92,11 @@ class Persona(AbstractUser):
 
     @property
     def dirige(self):
-        return not self.modo_profesor and self.ocupa_cargo_directivo
+        return self.is_active and not self.modo_profesor and (self.cuenta_administrativa or self.ocupa_cargo_directivo)
 
     @property
     def administra(self):
-        return self.is_active and not self.modo_profesor and (self.es_ptgas_autorizado or self.ocupa_cargo_directivo)
+        return self.dirige or (self.is_active and not self.modo_profesor and self.es_ptgas_autorizado)
 
     @property
     def es_ptgas_autorizado(self):
@@ -111,24 +123,10 @@ class Responsabilidad(models.Model):
         DIRECCION = "director_departamento", "Director del Departamento"
         SECRETARIA = "secretario_academico_departamento", "Secretario del Departamento"
 
-    CORREOS = {
-        Tipo.DIRECCION: "director.dlsiis.etsiinf@upm.es",
-        Tipo.SECRETARIA: "secretario.dlsiis.etsiinf@upm.es",
-    }
-
     tipo = models.CharField(choices=Tipo, max_length=40, primary_key=True)
     titular = models.ForeignKey(
         Persona, null=True, blank=True, on_delete=models.PROTECT, related_name="responsabilidades",
     )
-    clave = models.CharField(max_length=128, default="!", editable=False)
-
-    @property
-    def correo(self):
-        return self.CORREOS[self.tipo]
-
-    @classmethod
-    def tipo_de_correo(cls, correo):
-        return next((tipo for tipo, email in cls.CORREOS.items() if email == correo), None)
 
 
 class FaseCurso(models.Model):
@@ -146,8 +144,8 @@ class FaseCurso(models.Model):
     ver_tribunales = models.BooleanField("Mostrar tribunales al profesorado", default=False)
     proponer_tribunales = models.BooleanField("Permitir propuestas al tribunal del curso", default=False)
     editar_tribunales = models.BooleanField("Permitir cambios de tribunales a administración", default=False)
-    editar_cargos = models.BooleanField("Permitir editar los cargos del curso", default=False)
     copiar_tribunales = models.BooleanField("Copiar tribunales del curso anterior al entrar por primera vez", default=False)
+    ver_tutorias = models.BooleanField("Consultar tutorías del profesorado", default=False)
     editar_tutorias = models.BooleanField("Permitir que cada docente edite sus tutorías", default=False)
     administrar_tutorias = models.BooleanField("Permitir gestionar tutorías a administración", default=False)
     editar_docencia_s1 = models.BooleanField("Editar carga docente del primer semestre", default=False)
@@ -389,7 +387,65 @@ class HorasDeClase(models.Model):
         ]
 
 
+class Periodos(models.QuerySet):
+    def vigentes(self, fecha=None):
+        fecha = fecha or timezone.localdate()
+        return self.filter(
+            models.Q(inicio__isnull=True) | models.Q(inicio__lte=fecha),
+            models.Q(fin__isnull=True) | models.Q(fin__gte=fecha),
+        )
+
+
+class Periodo(models.Model):
+    persona = models.ForeignKey(Persona, on_delete=models.PROTECT)
+    inicio = models.DateField("Fecha de inicio", null=True, blank=True)
+    fin = models.DateField("Último día", null=True, blank=True)
+    objects = Periodos.as_manager()
+
+    class Meta:
+        abstract = True
+        ordering = [models.F("inicio").desc(nulls_last=True), "-pk"]
+
+    def incluye(self, fecha):
+        return (not self.inicio or self.inicio <= fecha) and (not self.fin or self.fin >= fecha)
+
+    @property
+    def vigente(self):
+        return self.incluye(timezone.localdate())
+
+    def clean(self):
+        if self.inicio and self.fin and self.fin < self.inicio:
+            raise ValidationError("El fin no puede ser anterior al inicio.")
+        otros = self.incompatibles().exclude(pk=self.pk)
+        if self.inicio:
+            otros = otros.exclude(fin__lt=self.inicio)
+        if self.fin:
+            otros = otros.exclude(inicio__gt=self.fin)
+        if otros.exists():
+            raise ValidationError("El intervalo se solapa con otro periodo. Las dos fechas son inclusivas.")
+
+
+class PeriodoCategoria(Periodo):
+    categoria = models.ForeignKey(Categoria, verbose_name="Categoría", on_delete=models.PROTECT)
+
+    def incompatibles(self):
+        return PeriodoCategoria.objects.filter(persona_id=self.persona_id)
+
+
+class Nombramiento(Periodo):
+    cargo = models.ForeignKey(Cargo, on_delete=models.PROTECT)
+
+    @property
+    def directivo(self):
+        return self.cargo_id in Responsabilidad.Tipo.values
+
+    def incompatibles(self):
+        cargos = Nombramiento.objects.filter(cargo_id=self.cargo_id)
+        return cargos if self.directivo else cargos.filter(persona_id=self.persona_id)
+
+
 class CargoAnual(models.Model):
+    """Archivo de las asignaciones por curso anteriores al historial."""
     curso = models.ForeignKey(Curso, on_delete=models.PROTECT)
     persona = models.ForeignKey(Persona, on_delete=models.PROTECT)
     cargo = models.ForeignKey(Cargo, on_delete=models.PROTECT)
@@ -503,6 +559,16 @@ class CambioTribunal(models.Model):
 
     class Meta:
         ordering = ["-fecha", "-pk"]
+
+
+class VersionHorario(models.Model):
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE)
+    persona = models.ForeignKey(Persona, on_delete=models.PROTECT)
+    cambio = models.DateTimeField(db_index=True)
+    tramos = models.JSONField()
+
+    class Meta:
+        ordering = ["-cambio", "-pk"]
 
 
 class Tutoria(models.Model):

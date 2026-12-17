@@ -36,6 +36,10 @@ fi
 "$VENV/bin/python" "$MANAGE" migrate --noinput
 "$VENV/bin/python" "$MANAGE" cargar_personas "$PERSONAS"
 
+export DLSIIS_BASE_URL="${DLSIIS_BASE_URL:-http://127.0.0.1:${PUERTO##*:}}"
 echo "Base: $BASE"
+if [[ -z "${DLSIIS_MAIL_URL:-}" ]]; then
+  echo "Capturas de correo local: $RAIZ/private/correo-previa/capturas/"
+fi
 echo "Servidor: http://$PUERTO  (Ctrl+C para detener)"
 exec "$VENV/bin/python" "$MANAGE" runserver "$PUERTO"

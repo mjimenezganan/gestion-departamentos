@@ -4,9 +4,9 @@ En **Administración → Backup**, marca los bloques que quieras incluir y pulsa
 
 | Copia | Qué guarda y restaura |
 | --- | --- |
-| **Personal** | Fichas, colectivos y bajas. Las áreas y las categorías deben existir en el destino o venir en la misma copia. Se conservan las autorizaciones vigentes del PTGAS que siga siendo PTGAS y la titularidad de Dirección y Secretaría. |
-| **Administración** | Fases y sus permisos, valores comunes, identidad del Departamento y parámetros de ApiUPM, titulares de Dirección y Secretaría, autorización y delegación del PTGAS y auditoría global. Permite guardar y recuperar la configuración de Administración por separado. |
-| **Cursos individuales** | Fase, cargos anuales, tutorías, titulaciones y asignaturas con sus grupos y bajas, docentes, solicitudes de colaboración y venia con su aprobación, tribunales, propuestas, Comisión y auditoría. Cada curso se sustituye por su año o se crea si falta. Los cursos que no están marcados se conservan. |
+| **Personal** | Fichas, colectivos, bajas e historial de categorías. Las áreas y las categorías deben existir en el destino o venir en la misma copia. Se conservan las autorizaciones vigentes del PTGAS que siga siendo PTGAS y la titularidad de Dirección y Secretaría. |
+| **Administración** | Fases y sus permisos, valores comunes, identidad del Departamento y parámetros de ApiUPM, historial de cargos y relevos de Dirección y Secretaría, autorización y delegación del PTGAS y auditoría global. Permite guardar y recuperar la configuración de Administración por separado. |
+| **Cursos individuales** | Fase, archivo de cargos anuales antiguos, tutorías con su histórico, titulaciones y asignaturas con sus grupos y bajas, docentes, solicitudes de colaboración y venia con su aprobación, tribunales, propuestas, Comisión y auditoría. Cada curso se sustituye por su año o se crea si falta. Los cursos que no están marcados se conservan. |
 | **Todos los cursos** | El conjunto de cursos que existía al guardar. Al restaurar se eliminan los cursos ausentes en el ZIP. La pantalla de confirmación muestra cuáles están incluidos. Si también marcas **Personal** y **Administración**, obtienes una copia de **Todo**. |
 
 Si un dato que se conserva o restaura necesita una referencia que falta, la operación se cancela. Para restaurar solo cursos, el personal, las fases y los cargos referenciados deben estar ya en el destino. Los ZIP de formatos anteriores se pueden seguir restaurando. La identidad se guarda en `administracion.json`, en la sección `general`. Al restaurar una copia anterior se recupera el código del Departamento desde los parámetros históricos de ApiUPM, o se usa D470 si no figuraba.
@@ -22,6 +22,12 @@ Desde el formato 12, la copia del curso incluye el código de departamento de ca
 Desde el formato 13, la copia del curso incluye los porcentajes de responsabilidad de los departamentos externos por asignatura. Los ZIP anteriores recuperan el porcentaje del departamento propio.
 
 Desde el formato 14, la copia de un curso incluye el estado del reporte de docencia para cada asignatura. Al restaurar una copia anterior, el reporte queda habilitado.
+
+El formato 18 separa el historial de categorías (**Personal**) de los nombramientos (**Administración**). Para recuperar ambos, restaura los dos bloques juntos. Los relevos futuros conservan su fecha y sucesor. Los relevos solo afectan a los permisos personales.
+
+Al migrar o restaurar una copia completa anterior, la categoría y los cargos de Dirección y Secretaría empiezan en fecha desconocida. Los demás cargos antiguos se sitúan en su curso, del 1 de septiembre al 30 de agosto, y quedan abiertos los del último curso registrado. Revisa esas fechas antes de utilizarlas para reducciones.
+
+Desde el formato 17, cada curso guarda las versiones de las tutorías y Administración guarda el permiso de consulta de los horarios del profesorado. Para las fechas anteriores al primer cambio registrado solo se conoce el horario inicial.
 
 Desde el formato 16, el bloque **Administración** guarda el permiso único de publicación en la API por fase. Al restaurar una copia anterior se aplica la configuración inicial, con la publicación activa para las fases posteriores a **Definición de tribunales**.
 
@@ -56,6 +62,6 @@ Docker Compose usa un volumen de desarrollo propio montado en `/app/backup`, que
 
 El nombre de los ZIP nuevos incluye la fecha, la hora y los bloques incluidos. En una selección larga de cursos indica su cantidad. El listado y el manifiesto detallan los años. Para trasladar una copia a otra instancia, copia el ZIP manteniendo su nombre y su subcarpeta de fecha dentro de `backup/` del destino. Aparecerá en **Administración → Backup**. En una instalación vacía, usa la carga inicial de una copia de Todo desde consola y habilita después los accesos locales de Dirección y Secretaría. [Primera carga en el servidor](despliegue-servidor.md#primera-carga-en-el-servidor) Puedes trasladar el personal, la configuración y los cursos deseados en un único ZIP.
 
-Los ZIP contienen datos personales. Quedan fuera las contraseñas y sus hashes, las sesiones, los enlaces de acceso, los contadores de intentos y los secretos del servidor. Al restaurar datos globales se cierran las sesiones y se invalidan los enlaces pendientes. La instancia conserva sus credenciales locales para quienes mantienen la autorización. Si cambia un titular, la credencial del cargo se invalida y se configura de nuevo desde el servidor si hace falta.
+Los ZIP contienen datos personales. Quedan fuera las contraseñas y sus hashes, las sesiones, los enlaces de acceso, los contadores de intentos y los secretos del servidor. Al restaurar datos globales se cierran las sesiones y se invalidan los enlaces pendientes. La instancia conserva sus credenciales locales para quienes mantienen la autorización. Las cuentas independientes se conservan en el destino. Los registros de autoría de otra instalación no conceden acceso.
 
 Las copias de esta pestaña son puntos de trabajo e intercambio. Quien opera el servidor puede retirar los ZIP temporales cuando dejen de ser necesarios. La copia periódica de MySQL y su restauración operativa se gestionan por separado. [Procedimiento de actualización en el servidor](despliegue-servidor.md#actualizar-código-y-base-de-datos)

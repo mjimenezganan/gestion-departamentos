@@ -28,6 +28,32 @@ class ErrorDirectorioCorreo(Exception):
     pass
 
 
+class ErrorEntregaSMTP(Exception):
+    """Diagnóstico sin respuestas del proveedor ni datos del mensaje."""
+
+    def __init__(self, etapa, error):
+        detalle = type(error).__name__
+        if isinstance(error, smtplib.SMTPResponseException):
+            detalle += f", código {error.smtp_code}"
+        elif isinstance(error, smtplib.SMTPRecipientsRefused):
+            # Solo hay un destinatario. Las claves del diccionario son direcciones.
+            for codigo, _ in error.recipients.values():
+                detalle += f", código {codigo}"
+        if isinstance(error, TimeoutError) or isinstance(error.__context__, TimeoutError):
+            detalle += ", tiempo de espera agotado"
+        elif isinstance(error, ssl.SSLCertVerificationError):
+            detalle += ", verificación del certificado fallida"
+        consejo = {
+            "conexión": "Revisa el servidor, el puerto y la conectividad.",
+            "conexión TLS directa": "Revisa el servidor, el puerto y el certificado.",
+            "negociación STARTTLS": "Revisa el puerto, el modo TLS y el certificado.",
+            "autenticación": "Revisa el usuario y la contraseña de aplicación.",
+            "entrega": "Revisa el remitente, el destinatario y las restricciones del proveedor.",
+            "cierre": "El servidor ya aceptó el mensaje. Comprueba la recepción antes de reintentar.",
+        }
+        super().__init__(f"Fallo SMTP en fase de {etapa} ({detalle}). {consejo[etapa]}")
+
+
 def descontar_cuota(database, destinatario, maximo_global, maximo_destino):
     with closing(sqlite3.connect(database)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -108,20 +134,29 @@ def entregar(email, smtp, capturas):
     if capturas is not None:
         capturas.mkdir(mode=0o700, parents=True, exist_ok=True)
         nombre = capturas / f"{time.time_ns()}-{secrets.token_hex(4)}.eml"
-        with nombre.open("xb") as archivo:
+        with os.fdopen(os.open(nombre, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as archivo:
             archivo.write(email.as_bytes())
         return
-    contexto = ssl.create_default_context()
-    if smtp["tls"] == "tls":
-        cliente = smtplib.SMTP_SSL(smtp["servidor"], smtp["puerto"], timeout=6, context=contexto)
-    else:
-        cliente = smtplib.SMTP(smtp["servidor"], smtp["puerto"], timeout=6)
-    with cliente:
-        if smtp["tls"] == "starttls":
-            cliente.starttls(context=contexto)
-        if smtp.get("usuario"):
-            cliente.login(smtp["usuario"], smtp["contrasena"])
-        cliente.send_message(email)
+    etapa = "conexión"
+    try:
+        contexto = ssl.create_default_context()
+        if smtp["tls"] == "tls":
+            etapa = "conexión TLS directa"
+            cliente = smtplib.SMTP_SSL(smtp["servidor"], smtp["puerto"], timeout=6, context=contexto)
+        else:
+            cliente = smtplib.SMTP(smtp["servidor"], smtp["puerto"], timeout=6)
+        with cliente:
+            if smtp["tls"] == "starttls":
+                etapa = "negociación STARTTLS"
+                cliente.starttls(context=contexto)
+            if smtp.get("usuario"):
+                etapa = "autenticación"
+                cliente.login(smtp["usuario"], smtp["contrasena"])
+            etapa = "entrega"
+            cliente.send_message(email)
+            etapa = "cierre"
+    except OSError as error:  # Incluye SMTPException y SSLError.
+        raise ErrorEntregaSMTP(etapa, error) from error
 
 
 class Solicitud(BaseHTTPRequestHandler):
@@ -161,39 +196,47 @@ class Solicitud(BaseHTTPRequestHandler):
                 or not TOKEN.fullmatch(data["token"])):
             self.responder(400)
             return
+        etapa = "leer el JSON de correo"
         try:
             config = json.loads(self.server.configuracion.read_text(encoding="utf-8"))
+            etapa = "validar el remitente SMTP"
             smtp = config["smtp"]
             if not BUZON.fullmatch(smtp["remitente"]):
                 raise ValueError("Remitente inválido")
+            etapa = "validar el perfil de destinatarios"
             destino = resolver_destino(config, data["destinatario"].lower())
             if destino is None:
                 logger.warning("Correo local rechazado: la cuenta no está autorizada en este perfil.")
                 self.responder(403)
                 return
             if self.server.capturas is None:
-                if (config.get("envioHabilitado") is not True or smtp.get("verificarCertificado") is not True
-                        or smtp.get("tls") not in {"tls", "starttls"}):
-                    logger.warning("Correo SMTP desactivado o configuración TLS incompleta.")
+                if config.get("envioHabilitado") is not True:
+                    logger.warning("Correo SMTP desactivado. Revisa envioHabilitado.")
                     self.responder(503)
                     return
+                if smtp.get("verificarCertificado") is not True or smtp.get("tls") not in {"tls", "starttls"}:
+                    logger.warning("Configuración TLS inválida. Revisa smtp.verificarCertificado y smtp.tls.")
+                    self.responder(503)
+                    return
+            etapa = "comprobar las cuotas de envío"
             global_max = int(config.get("maximoPorHora", 50))
             destino_max = int(config.get("maximoPorDestinatarioPorHora", 4))
             if not descontar_cuota(self.server.database, destino, global_max, destino_max):
                 logger.warning("Solicitud de correo bloqueada por cuota de envío.")
                 self.responder(429)
                 return
+            etapa = "guardar la captura" if self.server.capturas is not None else "preparar el envío SMTP"
             entregar(mensaje(self.server.origen, smtp["remitente"], destino, data["token"]), smtp, self.server.capturas)
-        except ErrorDirectorioCorreo as error:
+        except (ErrorDirectorioCorreo, ErrorEntregaSMTP) as error:
             logger.warning("%s", error)
             self.responder(503)
             return
-        except smtplib.SMTPResponseException as error:
-            logger.warning("El servidor SMTP rechazó el envío (%s, código %d).", type(error).__name__, error.smtp_code)
+        except json.JSONDecodeError as error:
+            logger.warning("JSON de correo inválido en línea %d, columna %d.", error.lineno, error.colno)
             self.responder(503)
             return
-        except (ValueError, TypeError, AttributeError, KeyError, OSError, sqlite3.Error, smtplib.SMTPException) as error:
-            logger.warning("No se pudo completar un envío (%s). Revisa la configuración privada del servicio.", type(error).__name__)
+        except (ValueError, TypeError, AttributeError, KeyError, OSError, OverflowError, sqlite3.Error) as error:
+            logger.warning("Error al %s (%s). Revisa la configuración del proxy.", etapa, type(error).__name__)
             self.responder(503)
             return
         logger.info("Correo de acceso %s.", "guardado en captura" if self.server.capturas is not None else "aceptado por SMTP")
