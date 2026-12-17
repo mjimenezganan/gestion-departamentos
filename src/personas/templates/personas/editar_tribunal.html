@@ -1,0 +1,68 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}{{ titulo }} · Coordinadores y Tribunales{% endblock %}
+{% block titulo_herramienta %}{% include 'personas/cabecera_tribunal.html' %}{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_tribunales.html' %}
+
+{% if form %}
+<section class="panel formulario formulario-tribunal seccion-academica" aria-labelledby="titulo-editar-tribunal">
+  <header class="titulo-seccion">
+    <h2 id="titulo-editar-tribunal">{{ titulo }}</h2>
+    <div class="acciones-en-linea acciones-tribunal">
+      {% if form_copia %}
+        <details class="copia-tribunal"{% if form_copia.errors %} open{% endif %}>
+          <summary class="boton boton-icono" title="Importar tribunal de otra asignatura" aria-label="Importar tribunal de otra asignatura">
+            {% include 'personas/icono_accion.html' with icono='importar' only %}
+          </summary>
+          <div class="panel selector-tribunal-origen">
+            <form method="post" data-copia-tribunal>
+              {% csrf_token %}
+              {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+              {% include 'personas/campos.html' with form=form_copia %}
+              <button class="boton boton-icono" type="submit" name="accion" value="copiar_tribunal"
+                      title="Copiar designaciones al formulario" aria-label="Copiar designaciones al formulario">
+                {% include 'personas/icono_accion.html' with icono='importar' only %}
+              </button>
+            </form>
+          </div>
+        </details>
+        <script defer src="{% static 'personas/origen-tribunal.js' %}"></script>
+      {% endif %}
+      {% if huella_tribunal %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="huella" value="{{ huella_tribunal }}">
+          <button class="boton peligro boton-icono" type="submit" name="accion" value="vaciar_tribunal"
+                  title="Vaciar tribunal" aria-label="Vaciar tribunal">
+            {% include 'personas/icono_accion.html' with icono='borrar' only %}
+          </button>
+        </form>
+      {% endif %}
+      {% if user.administra %}
+        <button class="boton boton-icono" type="submit" form="edicion-tribunal" title="Guardar tribunal" aria-label="Guardar tribunal">
+          {% include 'personas/icono_accion.html' with icono='guardar' only %}
+        </button>
+      {% else %}
+        <button class="boton boton-icono" type="submit" form="edicion-tribunal" title="Enviar solicitud" aria-label="Enviar solicitud">
+          {% include 'personas/icono_accion.html' with icono='sobre' only %}
+        </button>
+      {% endif %}
+    </div>
+  </header>
+  <form method="post" id="edicion-tribunal">
+    {% csrf_token %}
+    {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+    {% if form.non_field_errors %}<div class="errores" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% if form.ficha_asignatura %}{% include 'personas/campo.html' with campo=form.ficha_asignatura %}{% endif %}
+    <div class="puestos-tribunal">
+      {% for campo in form.visible_fields %}
+        {% if campo.name != 'ficha_asignatura' %}{% include 'personas/campo.html' %}{% endif %}
+      {% endfor %}
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if puestos %}{% include 'personas/comparacion_tribunal.html' with desde_edicion=True %}{% endif %}
+{% endblock %}

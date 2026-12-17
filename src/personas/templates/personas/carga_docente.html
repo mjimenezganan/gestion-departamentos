@@ -1,0 +1,56 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Carga docente{% endblock %}
+{% block titulo_herramienta %}<div><h1>Carga docente</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' %}
+<section class="panel listado" aria-label="Asignaturas">
+  <form method="get" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-carga-docente">
+    <label>Buscar<input type="search" name="q" value="{{ q }}" placeholder="Asignatura o titulación"></label>
+    <label>Titulación<select name="titulacion">
+      <option value="">Todas</option>
+      {% for codigo, nombre in titulaciones %}<option value="{{ codigo }}"{% if titulacion == codigo %} selected{% endif %}>{{ codigo }} · {{ nombre }}</option>{% endfor %}
+    </select></label>
+    <label>Semestre<select name="semestre">
+      <option value="">Todos</option>
+      <option value="1S"{% if semestre == '1S' %} selected{% endif %}>Primer semestre</option>
+      <option value="2S"{% if semestre == '2S' %} selected{% endif %}>Segundo semestre</option>
+    </select></label>
+    {% if user.administra %}
+      <label>Horas/ECTS<select name="estado">
+        <option value="">Todas</option>
+        {% for codigo, nombre in estados.items %}<option value="{{ codigo }}"{% if estado == codigo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+      </select></label>
+    {% endif %}
+    <div class="acciones-en-linea accion-filtros">
+      <a class="boton secundario" href="{% url 'informe_docencia' %}{% querystring %}" data-accion-filtrada>Por titulación y asignatura</a>
+      <a class="boton" href="{% url 'exportar_docencia' %}{% querystring %}" data-accion-filtrada>Descargar Excel para Apolo</a>
+    </div>
+    <noscript><button class="boton secundario" type="submit">Aplicar filtros</button></noscript>
+  </form>
+  <div id="resultados-carga-docente">
+    <div class="tabla-scroll" tabindex="0" aria-label="Horas por ECTS por asignatura"><table>
+      <thead><tr><th scope="col">Asignatura</th><th scope="col">Titulación</th><th scope="col">Impartición</th><th scope="col">Horas/ECTS por alumno</th>{% if puede_cambiar_reporte %}<th scope="col">Reporte</th>{% endif %}</tr></thead>
+      <tbody>{% for fila in filas %}{% with asignatura=fila.ficha %}
+        <tr data-fila-enlace{% if fila.requiere_revision %} data-detalle-fila="{{ fila.detalle_coordinador }}" title="{{ fila.detalle_coordinador }}"{% endif %}>
+          <td{% if fila.requiere_revision %} class="aviso-carga"{% endif %}><a data-destino-fila href="{% url 'carga_asignatura' asignatura.pk %}">{{ asignatura.nombre }}</a><small>{{ asignatura.codigo }}</small></td>
+          <td>{{ asignatura.titulacion.nombre }}<small>{{ asignatura.titulacion.codigo }}</small></td><td>{{ asignatura.periodos|join:", " }}</td>
+          <td{% if fila.requiere_revision %} class="aviso-carga"{% endif %}>
+            {% if fila.sin_docencia %}Sin horas declaradas
+            {% elif fila.minimo_ects == None %}Sin ECTS
+            {% else %}{{ fila.minimo_ects|floatformat:"-2" }}{% if fila.minimo_ects != fila.maximo_ects %} – {{ fila.maximo_ects|floatformat:"-2" }}{% endif %}
+            {% endif %}
+            {% if asignatura.reporte_docencia_habilitado %}
+              {% for motivo in fila.desvios %}<small class="marca-cambio">{{ motivo }}</small>{% endfor %}
+            {% else %}
+              <small>Reporte deshabilitado</small>
+            {% endif %}
+          </td>
+          {% if puede_cambiar_reporte %}
+            <td>{% include 'personas/accion_reporte_docencia.html' with origen='listado' %}</td>
+          {% endif %}
+        </tr>
+      {% endwith %}{% empty %}<tr><td colspan="{% if puede_cambiar_reporte %}5{% else %}4{% endif %}">No hay asignaturas para este filtro.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</section>
+{% endblock %}

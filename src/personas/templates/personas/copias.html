@@ -1,0 +1,67 @@
+{% extends 'personas/administracion_base.html' %}
+{% load static %}
+{% block contenido_admin %}
+<script defer src="{% static 'personas/copias.js' %}"></script>
+<section class="panel seccion-academica">
+  <h2>Crear copia</h2>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <fieldset class="campo casilla seleccion-backup">
+      <legend>Qué guardar</legend>
+      <div>{{ form.personal }} {{ form.personal.label_tag }}{{ form.personal.errors }}</div>
+      <div>{{ form.administracion }} {{ form.administracion.label_tag }}{{ form.administracion.errors }}</div>
+      <div>{{ form.todos_cursos }} {{ form.todos_cursos.label_tag }}{{ form.todos_cursos.errors }}</div>
+      <div class="cursos-backup">{{ form.cursos }}{{ form.cursos.errors }}</div>
+    </fieldset>
+    <button class="boton boton-icono" type="submit" title="Guardar copia" aria-label="Guardar copia">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+  </form>
+</section>
+{% if user.dirige %}
+<section class="panel seccion-academica">
+  <h2>Subir copia</h2>
+  <form method="post" enctype="multipart/form-data" action="{% url 'subir_copia' %}{% querystring %}" class="acciones-en-linea">
+    {% csrf_token %}
+    <input type="file" name="archivo" accept=".zip,application/zip" aria-label="Archivo ZIP" required>
+    <button class="boton secundario" type="submit">Subir ZIP</button>
+  </form>
+</section>
+{% endif %}
+<section class="panel seccion-academica listado">
+  <h2>Copias guardadas</h2>
+  {% if invalidas %}<p class="aviso aviso-error">Hay {{ invalidas }} ZIP que no se pueden leer o cuyo formato no es compatible.</p>{% endif %}
+  <form method="get" action="{% url 'copias' %}" class="filtros filtros-catalogo" data-filtros-copias>
+    {% for campo in filtros %}
+      <div>{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>
+    {% endfor %}
+    <noscript><button class="boton secundario" type="submit">Aplicar filtros</button></noscript>
+  </form>
+  {% if user.dirige %}
+  <form method="post" action="{% url 'borrar_copias' %}{% querystring %}" data-seleccion-copias>
+    {% csrf_token %}
+    {% if archivos %}
+    <div class="acciones-en-linea acciones-backup">
+      <label hidden data-seleccion-visible><input type="checkbox" data-marcar-copias> Seleccionar todas las copias del listado</label>
+      <button class="boton peligro" type="submit">Borrar seleccionadas</button>
+    </div>
+    {% endif %}
+  {% endif %}
+  <div class="tabla-scroll" tabindex="0" aria-label="Copias guardadas"><table>
+    <thead><tr>{% if user.dirige %}<th scope="col">Seleccionar</th>{% endif %}<th scope="col">Fecha</th><th scope="col">Contenido</th><th scope="col">Motivo</th>{% if user.dirige %}<th scope="col">Acciones</th>{% endif %}</tr></thead>
+    <tbody>{% for copia in archivos %}
+      <tr>
+        {% if user.dirige %}<td><input type="checkbox" name="copias" value="{{ copia.clave }}" aria-label="Seleccionar {{ copia.etiqueta }} del {{ copia.creado|date:'d/m/Y H:i:s' }}"></td>{% endif %}
+        <td>{{ copia.creado|date:"d/m/Y H:i:s" }}</td>
+        <td>{{ copia.etiqueta }}{% if copia.alcance.todos_cursos %}<small>{{ copia.periodos|default:"Sin cursos en la copia" }}</small>{% endif %}<small class="nombre-backup">{{ copia.nombre }}</small></td>
+        <td>{% if copia.manifiesto.motivo == 'cambio_fase' %}Cambio de fase{% elif copia.manifiesto.motivo == 'restauracion' %}Antes de restaurar{% else %}Manual{% endif %}</td>
+        {% if user.dirige %}<td><div class="acciones-en-linea">
+          <a class="boton secundario" href="{% url 'descargar_copia' copia.dia copia.nombre %}">Descargar</a>
+          <a class="boton secundario" href="{% url 'restaurar_copia' copia.dia copia.nombre %}{% querystring %}">Restaurar</a>
+        </div></td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="{% if user.dirige %}5{% else %}3{% endif %}">{% if hay_copias %}No hay copias que coincidan con los filtros.{% else %}Todavía no hay copias guardadas.{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="total-listado">{{ archivos|length }} copia{{ archivos|length|pluralize }}</p>
+  {% if user.dirige %}</form>{% endif %}
+</section>
+{% endblock %}

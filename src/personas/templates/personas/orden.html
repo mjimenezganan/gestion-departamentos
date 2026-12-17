@@ -1,0 +1,7 @@
+<label>Ordenar por<select name="orden">
+  {% for clave, etiqueta in criterios_orden %}<option value="{{ clave }}" {% if orden == clave %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+</select></label>
+{% if not un_criterio and criterios_orden|length > 2 %}<label>Después por<select name="desempate">
+  <option value="">Sin segundo criterio</option>
+  {% for clave, etiqueta in criterios_orden %}<option value="{{ clave }}" {% if desempate == clave %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
+</select></label>{% endif %}

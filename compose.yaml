@@ -1,0 +1,59 @@
+services:
+  mysql:
+    image: mysql:${MYSQL_VERSION:-8.0}
+    environment:
+      MYSQL_DATABASE: dlsiis_pruebas
+      MYSQL_USER: dlsiis_pruebas
+      MYSQL_PASSWORD: solo_desarrollo_dlsiis
+      MYSQL_ROOT_PASSWORD: solo_desarrollo_mysql
+    volumes:
+      - mysql-desarrollo:/var/lib/mysql
+      - ./src/operacion/mysql-pruebas.sql:/docker-entrypoint-initdb.d/mysql-pruebas.sql:ro
+    healthcheck:
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, --silent]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  web:
+    build:
+      context: .
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.12}
+    image: dlsiis-desarrollo
+    environment:
+      DLSIIS_ENV: development
+      DLSIIS_BASE_URL: http://localhost:8000
+      DLSIIS_MYSQL_HOST: mysql
+      DLSIIS_MYSQL_DATABASE: dlsiis_pruebas
+      DLSIIS_MYSQL_USER: dlsiis_pruebas
+      DLSIIS_MYSQL_PASSWORD: solo_desarrollo_dlsiis
+      DLSIIS_MYSQL_TEST_DATABASE: dlsiis_tests
+    command:
+      - sh
+      - -ec
+      - |
+        python src/manage.py migrate --noinput
+        python src/manage.py cargar_personas src/operacion/personas-pruebas.json
+        exec python src/manage.py runserver 0.0.0.0:8000 --noreload
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - backup-desarrollo:/app/backup
+    ports:
+      - 127.0.0.1:8000:8000
+  correo:
+    image: dlsiis-desarrollo
+    network_mode: service:web
+    environment:
+      DLSIIS_BASE_URL: http://localhost:8000
+      DLSIIS_MAIL_KEY: development-mail-only
+    command: [python, src/correo_local.py, --config, src/operacion/correo-captura.json, --datos, /correo-datos, --capturas, /capturas]
+    volumes:
+      - correo-datos:/correo-datos
+      - correo-capturas:/capturas
+volumes:
+  mysql-desarrollo:
+  backup-desarrollo:
+  correo-datos:
+  correo-capturas:

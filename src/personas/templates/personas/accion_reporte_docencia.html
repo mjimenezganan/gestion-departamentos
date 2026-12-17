@@ -1,0 +1,13 @@
+<form class="formulario-reporte" method="post" action="{% url 'cambiar_reporte_docencia' asignatura.pk %}{% if origen == 'listado' %}{% querystring %}{% endif %}">
+  {% csrf_token %}
+  <input type="hidden" name="origen" value="{{ origen }}">
+  {% if asignatura.reporte_docencia_habilitado %}
+    <button class="boton boton-icono" type="submit" name="habilitar" value="0" title="Deshabilitar reporte de docencia" aria-label="Deshabilitar reporte de docencia de {{ asignatura.nombre }}">
+      {% include 'personas/icono_accion.html' with icono='pausar' only %}
+    </button>
+  {% else %}
+    <button class="boton boton-icono" type="submit" name="habilitar" value="1" title="Habilitar reporte de docencia" aria-label="Habilitar reporte de docencia de {{ asignatura.nombre }}">
+      {% include 'personas/icono_accion.html' with icono='reanudar' only %}
+    </button>
+  {% endif %}
+</form>

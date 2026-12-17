@@ -1,0 +1,17 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}{% if persona %}Editar persona{% else %}Alta de persona{% endif %}{% endblock %}
+{% block titulo_herramienta %}<h1>{% if persona %}{{ persona.get_full_name }}{% else %}Alta de persona{% endif %}</h1>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <a class="atras" href="{% url 'directorio' %}{% querystring %}">← Personal del Departamento</a>
+  {% if user.dirige and persona.administra %}<p><a href="{% url 'credencial' persona.pk %}{% querystring %}">Gestionar acceso por contraseña</a></p>{% endif %}
+  {% if user.dirige and persona.colectivo == 'ptgas' and persona.is_active %}
+    <form method="post" action="{% url 'ptgas' persona.pk %}{% querystring %}" class="acciones">{% csrf_token %}
+      {% if persona.ptgas_autorizado %}<button class="boton secundario" name="accion" value="retirar">Retirar permisos de PTGAS</button>{% else %}<button class="boton secundario" name="accion" value="autorizar">Autorizar tareas de PTGAS</button>{% endif %}
+    </form>
+  {% endif %}
+  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar ficha" aria-label="Guardar ficha">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
+  <script defer src="{% static 'personas/colectivo.js' %}"></script>
+</section>
+{% endblock %}

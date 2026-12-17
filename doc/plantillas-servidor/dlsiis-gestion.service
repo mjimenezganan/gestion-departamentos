@@ -1,0 +1,13 @@
+[Unit]
+Description=Gestión de Docencia
+After=network.target mysql.service
+
+[Service]
+User=dlsiis-gestion
+WorkingDirectory=/srv/dlsiis/gestion
+EnvironmentFile=/etc/dlsiis/gestion.env
+ExecStart=/srv/dlsiis/gestion/.venv/bin/gunicorn --chdir /srv/dlsiis/gestion/src --bind 127.0.0.1:8001 --workers 2 gestion.wsgi:application
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

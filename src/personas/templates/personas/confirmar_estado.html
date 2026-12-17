@@ -1,0 +1,14 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block titulo_herramienta %}<h1>{{ titulo }}</h1>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <p>{{ mensaje }}</p>
+  <form method="post" class="acciones-en-linea">
+    {% csrf_token %}
+    {% for campo, valor in datos %}<input type="hidden" name="{{ campo }}" value="{{ valor }}">{% endfor %}
+    <button class="boton" type="submit" name="confirmar" value="1">Confirmar</button>
+    <a class="boton secundario" href="{{ volver }}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

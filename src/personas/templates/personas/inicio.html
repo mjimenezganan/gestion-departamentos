@@ -1,0 +1,65 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Inicio{% endblock %}
+{% block titulo_herramienta %}<div><h1>Gestión de Docencia</h1>{% if curso_actual %}<p>Curso {{ curso_actual }}</p>{% endif %}</div>{% endblock %}
+{% block contenido %}
+{% if not curso_actual %}<p class="aviso">{% if user.administra %}Crea un curso en Administración para empezar.{% else %}Todavía no hay cursos disponibles.{% endif %}</p>{% endif %}
+<div class="tarjetas-inicio">
+  {% if user.administra %}
+    <section class="panel">
+      <h2><a href="{% url 'incidencias' %}">Incidencias</a></h2>
+      <p><strong>{{ total_incidencias }}</strong> incidencia{{ total_incidencias|pluralize }} en el buzón.</p>
+    </section>
+  {% endif %}
+  {% if mostrar_tutorias %}
+    <section class="panel">
+      <h2><a href="{% url 'tutorias' %}">Horarios de tutorías</a></h2>
+      {% if user.administra %}
+        <p>{% if editar_tutorias %}Puedes gestionar los horarios del profesorado.{% else %}La edición está cerrada.{% endif %}</p>
+      {% elif not tutorias_definidas %}
+        <p>Tutorías sin definir. Debes registrar {{ tutorias_previstas }} semanales.</p>
+      {% elif not tutorias_completas %}
+        <p>Tutorías con horas incorrectas. Has registrado {{ tutorias_registradas }} de {{ tutorias_previstas }} semanales.</p>
+      {% else %}
+        <p>Tutorías completas · {{ tutorias_registradas }} semanales.</p>
+      {% endif %}
+      {% if not user.administra and not editar_tutorias %}<p>La edición está cerrada.</p>{% endif %}
+    </section>
+  {% endif %}
+  {% if acceso_catalogo %}<section class="panel"><h2><a href="{% url 'catalogo_docente' %}">Asignaturas y Titulaciones</a></h2><p>{% if user.administra and curso_actual.fase.editar_asignaturas %}Puedes editar el catálogo del curso.{% else %}Consulta el catálogo del curso.{% endif %}</p></section>{% endif %}
+  {% if acceso_tribunales %}
+    <section class="panel">
+      <h2><a href="{% url 'tribunales' %}">Coordinadores y Tribunales</a></h2>
+      {% if user.administra %}
+        <ul>
+          <li><a href="{% url 'tribunales' %}?estado=incompletos"><strong>{{ incompletos }}</strong> con tribunal incompleto</a></li>
+          <li><a href="{% url 'tribunales' %}?estado=sin_coordinador"><strong>{{ sin_coordinador }}</strong> sin coordinador</a></li>
+        </ul>
+      {% elif mis_tribunales_incompletos %}
+        <p><a href="{% url 'tribunales' %}?estado=incompletos">Tribunales incompletos de los que formas parte</a></p>
+        <ul>{% for tribunal in mis_tribunales_incompletos %}
+          <li><a href="{% url 'historial_tribunal' tribunal.pk %}">{{ tribunal.ficha_asignatura.nombre|default:tribunal.asignatura }} · {{ tribunal.ficha_asignatura.titulacion.acronimo|default:tribunal.titulacion }}</a></li>
+        {% endfor %}</ul>
+        {% if puede_proponer %}<p>Puedes solicitar cambios desde el listado de Tribunales.</p>{% endif %}
+      {% else %}
+        <p>No tienes tribunales incompletos en este curso.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+  {% if mostrar_autorizaciones %}<section class="panel"><h2><a href="{% url 'colaboraciones' %}">Colaboraciones y Venias</a></h2><p>Consulta las solicitudes del curso y sus aprobaciones.</p></section>{% endif %}
+  {% if carga_coordinada or user.administra and periodos_editables_docencia %}
+    <section class="panel">
+      <h2><a href="{% url 'agrupaciones_docentes' %}">Carga docente</a></h2>
+      {% if user.administra and periodos_editables_docencia %}
+        <p>Edición habilitada por la fase ({{ periodos_editables_docencia|join:", "|lower }}).</p>
+      {% endif %}
+      {% if carga_coordinada %}
+        <p>Asignaturas que coordinas</p>
+        <ul>{% for ficha, asignatura, periodos, pendiente in carga_coordinada %}
+          <li>{% if ficha %}<a href="{% url 'carga_asignatura' ficha.pk %}">{{ asignatura }}</a>{% else %}{{ asignatura }}{% endif %} · {% if periodos %}Edición habilitada ({{ periodos|join:", "|lower }}){% else %}Edición cerrada{% endif %}{% if pendiente %}<small>Previsión pendiente</small>{% endif %}</li>
+        {% endfor %}</ul>
+      {% endif %}
+    </section>
+  {% endif %}
+  {% if user.administra %}<section class="panel"><h2><a href="{% url 'directorio' %}">Personal del Departamento</a></h2><p>Mantén las fichas y los cargos del curso.</p></section><section class="panel"><h2><a href="{% url 'administracion' %}">Administración</a></h2><p>Configura cursos y valores de formularios.</p></section>{% else %}<section class="panel"><h2><a href="{% url 'mi_ficha' %}">Mi ficha</a></h2><p>Consulta tus datos y cargos.</p></section>{% endif %}
+</div>
+{% endblock %}

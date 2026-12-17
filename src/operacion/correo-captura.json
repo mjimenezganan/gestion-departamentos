@@ -1,0 +1,13 @@
+{
+  "entorno": "pruebas",
+  "envioHabilitado": false,
+  "smtp": {"remitente": "gestion-docencia.pruebas@upm.es"},
+  "destinatariosPermitidos": [
+    "direccion.pruebas@upm.es",
+    "secretaria.pruebas@upm.es",
+    "docente.pruebas@upm.es",
+    "ptgas.pruebas@upm.es"
+  ],
+  "maximoPorHora": 40,
+  "maximoPorDestinatarioPorHora": 4
+}

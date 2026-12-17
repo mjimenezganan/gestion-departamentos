@@ -1,0 +1,67 @@
+{% load l10n %}
+<section id="{{ bloque.grupo_id }}" class="panel bloque-carga" aria-labelledby="{{ bloque.grupo_id }}-nombre" data-grupo-resumen
+         data-comunes="{{ bloque.comunes|unlocalize }}" data-pequenas="{{ bloque.pequenas|unlocalize }}"
+         data-fusion-comunes="{{ bloque.fusion_comunes|unlocalize }}" data-fusion-pequenas="{{ bloque.fusion_pequenas|unlocalize }}"
+         {% if bloque.form %}data-horas-clase{% endif %}>
+  <header class="titulo-seccion">
+    <h2 id="{{ bloque.grupo_id }}-nombre">{% if bloque.clase.nombre_union %}{{ bloque.clase.nombre_union }}{% else %}Grupo {{ bloque.codigo }}{% endif %} · {{ bloque.periodo }}</h2>
+    <div class="acciones-en-linea">
+      <p>Aula {{ bloque.clase.aula|default:"sin asignar" }}{% if bloque.form %} · <a href="{% url 'agrupaciones_docentes' %}{% if request.user.administra %}?asignatura={{ asignatura.pk }}{% endif %}">Editar aula</a>{% endif %}</p>
+      {% if bloque.form %}{% include 'personas/acciones_docencia_grupo.html' %}{% endif %}
+    </div>
+  </header>
+  {% if bloque.form %}<p class="ayuda" data-estado-importacion role="status" hidden></p>{% endif %}
+  {% if bloque.reporte_bloqueado_por_union %}<p class="aviso">Una asignatura de este grupo compartido tiene el reporte de docencia deshabilitado.</p>{% endif %}
+  {% if bloque.miembros|length > 1 %}
+    <p>Grupos de matrícula{% for m in bloque.miembros %} · {{ m.asignatura }} · Grupo {{ m.codigo }}{% endfor %}</p>
+  {% endif %}
+  {% if bloque.clase.fusion_saliente %}
+    <p>Se traslada al aula {{ bloque.clase.fusion_saliente.aula_final }} en la semana {{ bloque.clase.fusion_saliente.semana }}. Declara las primeras {{ bloque.semanas_separadas }} semanas{% if bloque.limite_tramo != None %}, hasta {{ bloque.limite_tramo|floatformat:"-2" }} h por alumno{% endif %}.</p>
+  {% endif %}
+  {% if bloque.fusion_entrante %}<p>Recibe otras clases en el aula {{ bloque.fusion_entrante.aula_final }} en la semana {{ bloque.fusion_entrante.semana }}.</p>{% endif %}
+  <div class="controles-grupo acciones-en-linea resumen-del-grupo">
+    {% if bloque.form %}
+      <label class="marca-desdoble">{{ bloque.form.desdoblar }} {{ bloque.form.desdoblar.label }}</label>
+      <label class="datos-desdoble acciones-en-linea" data-datos-desdoble>{{ bloque.form.subgrupos.label }} {{ bloque.form.subgrupos }}{{ bloque.form.subgrupos.errors }}</label>
+    {% endif %}
+    <div class="horas-por-grupo">
+      <dl aria-label="Horas por alumno">
+        <div><dt>Grupo principal</dt><dd><strong data-total-comunes>{{ bloque.comunes|floatformat:"-2" }}</strong> h/alumno</dd></div>
+        {% for indice, horas in bloque.subgrupos %}<div data-fila-subgrupo><dt>Subgrupo {{ indice }}</dt><dd><strong>{{ horas|floatformat:"-2" }}</strong> h/alumno</dd></div>{% endfor %}
+      </dl>
+      <span class="aviso-horas" data-aviso-subgrupos{% if not bloque.aviso_subgrupos %} hidden{% endif %}>⚠ Horas de subgrupos distintas</span>
+    </div>
+  </div>
+  {% if bloque.form %}
+    {% with form=bloque.form profesorado=bloque.profesorado %}
+      {{ form.version }}{{ form.version.errors }}{{ form.non_field_errors }}
+      {{ profesorado.management_form }}{{ profesorado.non_form_errors }}
+      <div class="controles-grupo acciones-en-linea filtros-docentes" data-filtro-docentes>
+        <label for="{{ bloque.grupo_id }}-buscar">Filtrar docentes</label>
+        <input type="search" id="{{ bloque.grupo_id }}-buscar" data-buscar-docente placeholder="Nombre o apellidos">
+        <button class="boton boton-icono" type="button" data-anadir-horas title="Añadir docente" aria-label="Añadir docente">{% include 'personas/icono_accion.html' with icono='anadir' only %}</button>
+      </div>
+      <div class="tabla-scroll" tabindex="0" aria-label="Horas de cada docente"><table class="tabla-horas">
+        <thead><tr><th scope="col">Docente</th><th scope="col">Horas en grupo principal</th><th scope="col" data-columna-subgrupo>Horas en subgrupos</th><th scope="col">Quitar</th></tr></thead>
+        <tbody data-filas-horas>{% for fila in profesorado %}{% include 'personas/fila_horas_clase.html' %}{% endfor %}</tbody>
+      </table></div>
+      <template data-plantilla-horas>{% include 'personas/fila_horas_clase.html' with fila=profesorado.empty_form %}</template>
+    {% endwith %}
+  {% else %}
+    <ul class="resumen-subgrupos">{% for fila in bloque.filas %}
+      <li>{{ fila.docente }} · {{ fila.docente.get_tipo_display }} · {% if fila.subgrupo %}Subgrupo {{ fila.subgrupo }}{% else %}Grupo completo{% endif %} · {{ fila.horas|floatformat:"-2" }} h</li>
+    {% empty %}<li>Todavía no hay horas registradas.</li>{% endfor %}</ul>
+  {% endif %}
+  {% if bloque.historial %}
+    <details class="historial-grupo">
+      <summary>Historial de ajustes</summary>
+      {% for ajuste in bloque.historial %}<details>
+        <summary>{{ ajuste.fecha|date:"d/m/Y H:i" }} · {{ ajuste.actor.get_full_name }}</summary>
+        <p>Antes · Aula {{ ajuste.detalle.anterior.aula|default:"—" }} · {{ ajuste.detalle.anterior.subgrupos }} subgrupos · {{ ajuste.detalle.anterior.horas_subgrupo }} h por subgrupo</p>
+        <ul>{% for fila in ajuste.detalle.anterior.docencia %}<li>{{ fila.nombre }} · Grupo {{ fila.subgrupo }} · {{ fila.horas }} h</li>{% empty %}<li>Sin horas</li>{% endfor %}</ul>
+        <p>Después · Aula {{ ajuste.detalle.actual.aula|default:"—" }} · {{ ajuste.detalle.actual.subgrupos }} subgrupos · {{ ajuste.detalle.actual.horas_subgrupo }} h por subgrupo</p>
+        <ul>{% for fila in ajuste.detalle.actual.docencia %}<li>{{ fila.nombre }} · Grupo {{ fila.subgrupo }} · {{ fila.horas }} h</li>{% empty %}<li>Sin horas</li>{% endfor %}</ul>
+      </details>{% endfor %}
+    </details>
+  {% endif %}
+</section>

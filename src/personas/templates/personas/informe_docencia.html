@@ -1,0 +1,36 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Docencia por titulación y asignatura{% endblock %}
+{% block titulo_herramienta %}<div><h1>Carga docente</h1><p>Curso {{ curso }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' %}
+<div class="titulo-seccion">
+  <h2>Docencia por titulación y asignatura</h2>
+  <div class="acciones-en-linea">
+    <a class="boton secundario" href="{% url 'carga_docente' %}{% querystring %}">Volver a la previsión</a>
+    <a class="boton" href="{% url 'exportar_docencia' %}{% querystring %}">Descargar Excel para Apolo</a>
+  </div>
+</div>
+<p class="ayuda">Consulta las horas repartidas por grupo de matrícula. Las colaboraciones y venias muestran su estado de autorización para preparar la carga en Apolo.</p>
+{% for plan, asignaturas in planes %}
+  <section class="panel bloque-carga" aria-labelledby="plan-{{ plan.pk }}">
+    <h2 id="plan-{{ plan.pk }}">{{ plan.nombre }} · {{ plan.codigo }}</h2>
+    {% for ficha, grupos in asignaturas %}
+      <details class="asignatura-informe"{% if asignaturas|length == 1 %} open{% endif %}>
+        <summary>{{ ficha.nombre }} · {{ ficha.codigo }}</summary>
+        {% for periodo, codigo, docentes in grupos %}
+          <section aria-label="Grupo {{ codigo }} · {{ periodo }}">
+            <h4>Grupo {{ codigo }} · {{ periodo }}</h4>
+            <ul>{% for docente, comunes, pequenas, estado in docentes %}
+              <li><strong>{{ docente }}</strong> · {{ docente.get_tipo_display }}{% if docente.escuela_id %} · {{ docente.escuela_id }}{% endif %}{% if docente.departamento_upm_id or docente.departamento %} · {{ docente.departamento_upm_id|default:docente.departamento }}{% endif %}
+                · {{ comunes|floatformat:"-6" }} h globales · {{ pequenas|floatformat:"-6" }} h en grupos pequeños
+                {% if estado %}· {{ estado }}{% endif %}</li>
+            {% empty %}<li>Sin horas declaradas.</li>{% endfor %}</ul>
+          </section>
+        {% empty %}<p>Sin grupos de matrícula computables.</p>{% endfor %}
+      </details>
+    {% endfor %}
+  </section>
+{% empty %}
+  <p>No hay asignaturas para esta selección.</p>
+{% endfor %}
+{% endblock %}

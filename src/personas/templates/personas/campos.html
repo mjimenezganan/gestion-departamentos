@@ -1,0 +1,3 @@
+{% if form.non_field_errors %}<div class="errores" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+{% for campo in form.visible_fields %}{% include 'personas/campo.html' %}{% endfor %}

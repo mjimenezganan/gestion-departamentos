@@ -1,0 +1,43 @@
+<section class="panel listado solicitudes-pendientes" id="solicitudes-pendientes" aria-label="Solicitudes pendientes">
+  <h2>Solicitudes pendientes</h2>
+    {% if revision_lote %}
+      <form method="post" action="{% url 'tramitar_colaboraciones' %}{% querystring %}#solicitudes-pendientes" class="acciones-listado">
+        {% csrf_token %}
+        <h3>{{ revision_lote.titulo }}</h3>
+        <ul>{% for solicitud in revision_lote.solicitudes %}
+          <li>{{ solicitud.beneficiario }} · {{ solicitud.asignatura }} · {{ solicitud.horas|floatformat:"-2" }} h</li>
+        {% endfor %}</ul>
+        <input type="hidden" name="confirmacion_lote" value="{{ revision_lote.firma }}">
+        <div class="acciones-en-linea">
+          <button class="boton" type="submit">Confirmar</button>
+          <a class="boton secundario" href="{{ revision_lote.volver }}">Cancelar</a>
+        </div>
+      </form>
+    {% else %}
+    <form method="post" action="{% url 'tramitar_colaboraciones' %}{% querystring %}#solicitudes-pendientes">
+      {% csrf_token %}
+      {% if pendientes %}
+        <div class="acciones-en-linea acciones-listado">
+          <button class="boton" type="submit" name="destino" value="departamento">Aprobar por el Departamento</button>
+          <button class="boton secundario" type="submit" name="destino" value="upm">Aprobar por la UPM</button>
+          <button class="boton peligro" type="submit" name="destino" value="denegada">Denegar seleccionadas</button>
+        </div>
+      {% endif %}
+      <div class="tabla-scroll" tabindex="0" aria-label="Solicitudes pendientes"><table>
+        <thead><tr><th scope="col">Seleccionar</th><th scope="col">Asignatura</th><th scope="col">Persona beneficiaria</th><th scope="col">Modalidad</th><th scope="col">Horas</th><th scope="col">Estado</th></tr></thead>
+        <tbody>
+          {% for solicitud in pendientes %}
+            <tr>
+              <td><input type="checkbox" name="solicitudes" value="{{ solicitud.pk }}" aria-label="Seleccionar {{ solicitud.beneficiario }} en {{ solicitud.asignatura }}"></td>
+              <td><a href="{% url 'autorizaciones_asignatura' solicitud.asignatura_id %}">{{ solicitud.asignatura }}</a></td>
+              <td>{{ solicitud.beneficiario }}</td><td>{{ solicitud.beneficiario.get_tipo_display }}</td>
+              <td>{{ solicitud.horas|floatformat:"-2" }}</td><td>{{ solicitud.get_estado_display }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6">No hay solicitudes pendientes de tramitar para este curso y filtro.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    </form>
+    {% endif %}
+</section>

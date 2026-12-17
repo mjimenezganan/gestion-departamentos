@@ -1,0 +1,57 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ titulo }} · Docentes externos{% endblock %}
+{% block titulo_herramienta %}<div><h1>{{ titulo }}</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' %}
+<div class="columnas-academicas">
+  <section class="panel" aria-label="Docentes externos del curso">
+    <form method="get" class="filtros-orden" data-filtros="resultados-docentes">
+      {% include 'personas/orden.html' %}
+      <noscript><button class="boton secundario" type="submit">Aplicar orden</button></noscript>
+    </form>
+    <ul id="resultados-docentes" class="enlaces-herramienta">
+      {% for persona in registros %}
+        <li>
+          {% if puede_editar %}
+            <a href="{% url 'editar_docente_adicional' grupo persona.pk %}{% querystring %}">{{ persona.nombre }}</a>
+          {% else %}
+            {{ persona.nombre }}
+          {% endif %}
+          <small>
+            {% if persona.escuela_id %}
+              {% include 'personas/dato_catalogo.html' with codigo=persona.escuela_id detalle=persona.escuela.nombre only %}
+            {% else %}
+              Escuela sin asignar
+            {% endif %}
+            {% if persona.departamento_upm_id %}
+              · {% include 'personas/dato_catalogo.html' with codigo=persona.departamento_upm_id detalle=persona.departamento_upm.nombre only %}
+            {% elif persona.departamento %}
+              · Departamento de origen {{ persona.departamento }}
+            {% else %}
+              · Departamento sin asignar
+            {% endif %}
+            {% if not persona.activo %} · No disponible{% endif %}
+          </small>
+        </li>
+      {% empty %}
+        <li>El registro de este curso está vacío.</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% if form %}
+    <section class="panel">
+      <h2>{% if registro %}Editar ficha{% else %}Añadir docente externo{% endif %}</h2>
+      <form method="post">
+        {% csrf_token %}
+        {% include 'personas/campos.html' %}
+        <div class="acciones-en-linea">
+          <button class="boton boton-icono" type="submit" title="Guardar" aria-label="Guardar">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+          {% if registro %}
+            <a class="boton boton-icono" href="{% url 'docentes_adicionales' grupo %}{% querystring %}" title="Añadir otro docente externo" aria-label="Añadir otro docente externo">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

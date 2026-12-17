@@ -1,0 +1,10 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Añadir solicitud{% endblock %}
+{% block titulo_herramienta %}<div><h1>Colaboraciones docentes y Venias docendi</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <h2>Añadir solicitud</h2>
+  {% if not user.administra %}<p>Solo puedes solicitar colaboraciones o venias para las asignaturas que coordinas.</p>{% endif %}
+  {% include 'personas/formulario_alta_colaboracion.html' %}
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<p><a href="{% url 'valores_formularios' %}">Valores de formularios</a> / {{ titulo }}</p>
+<div class="columnas-academicas">
+  <section class="panel" aria-label="Valores existentes">
+    <form method="get" class="filtros-orden {% if criterios_orden|length <= 2 %}un-criterio{% endif %}" data-filtros="resultados-valores">{% include 'personas/orden.html' %}<noscript><button class="boton secundario" type="submit">Aplicar orden</button></noscript></form>
+    <ul id="resultados-valores" class="enlaces-herramienta">{% for valor in valores %}<li><a href="{% url 'editar_valor' tipo valor.pk %}{% querystring %}">{{ valor }}</a></li>{% empty %}<li>El catálogo está vacío.</li>{% endfor %}</ul>
+  </section>
+  <section class="panel">
+    <h2>{% if registro %}Editar valor{% else %}Añadir valor{% endif %}</h2>
+    <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar" aria-label="Guardar">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
+    {% if registro %}<form method="post" class="acciones">{% csrf_token %}<button class="boton secundario" name="accion" value="borrar">Borrar valor</button> <a class="boton secundario boton-icono" href="{% url 'catalogo' tipo %}{% querystring %}" title="Añadir otro valor" aria-label="Añadir otro valor">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a></form>{% endif %}
+  </section>
+</div>
+{% endblock %}

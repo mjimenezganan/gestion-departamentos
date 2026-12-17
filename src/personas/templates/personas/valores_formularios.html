@@ -1,0 +1,13 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<div class="panel">
+  <ul class="enlaces-herramienta">
+    <li><a href="{% url 'catalogo' 'categorias' %}">Categorías profesionales</a></li>
+    <li><a href="{% url 'catalogo' 'areas' %}">Áreas de conocimiento</a></li>
+    <li><a href="{% url 'catalogo' 'tipos-asignatura' %}">Tipos de asignatura</a></li>
+    <li><a href="{% url 'catalogo' 'escuelas-upm' %}">Escuelas y centros de la UPM</a></li>
+    <li><a href="{% url 'catalogo' 'departamentos' %}">Departamentos</a></li>
+    <li><a href="{% url 'configurar_apiupm' %}">Parámetros de ApiUPM</a></li>
+  </ul>
+</div>
+{% endblock %}

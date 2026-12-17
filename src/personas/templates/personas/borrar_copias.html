@@ -1,0 +1,18 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<section class="panel formulario">
+  <h2>Borrar copias</h2>
+  <p class="aviso aviso-error">Se eliminarán definitivamente {{ archivos|length }} copia{{ archivos|length|pluralize }} de backup/.</p>
+  <ul>
+    {% for copia in archivos %}
+    <li>{{ copia.etiqueta }} · {{ copia.creado|date:"d/m/Y H:i:s" }}<br><small class="nombre-backup">{{ copia.nombre }}</small></li>
+    {% endfor %}
+  </ul>
+  <form method="post" class="acciones-en-linea">
+    {% csrf_token %}
+    <input type="hidden" name="confirmacion" value="{{ confirmacion }}">
+    <button class="boton peligro" type="submit">Confirmar borrado</button>
+    <a class="boton secundario" href="{{ volver }}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

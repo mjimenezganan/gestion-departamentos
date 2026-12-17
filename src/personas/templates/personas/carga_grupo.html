@@ -1,0 +1,15 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Grupo {{ codigo }}{% endblock %}
+{% block titulo_herramienta %}<div><h1>Carga docente</h1><h2>{{ asignatura.nombre }}</h2></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' %}
+{% if not asignatura.reporte_docencia_habilitado %}<p class="aviso">El reporte de docencia está deshabilitado para esta asignatura.</p>{% endif %}
+<p><a class="boton secundario" href="{% url 'carga_asignatura' asignatura.pk %}">Ver todos los grupos</a></p>
+{% if bloque.form %}<form method="post">{% csrf_token %}
+  {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+{% endif %}
+{% include 'personas/bloque_carga_grupo.html' %}
+{% if bloque.form %}<button class="boton boton-icono" type="submit" title="Guardar docencia" aria-label="Guardar docencia">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>{% endif %}
+<script defer src="{% static 'personas/carga-docente.js' %}"></script>
+{% endblock %}

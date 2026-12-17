@@ -1,0 +1,36 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Personal del Departamento{% endblock %}
+{% block titulo_herramienta %}
+  <div><h1>Personal del Departamento</h1><p>Profesorado, PTGAS y cargos{% if curso_actual %} · {{ curso_actual }}{% endif %}</p></div>
+  <a class="boton boton-icono" href="{% url 'alta' %}{% querystring %}" title="Dar de alta" aria-label="Dar de alta">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+{% endblock %}
+{% block contenido %}
+<dl class="titulares">{% for r in titulares %}<div><dt>{% if user.dirige %}<a href="{% url 'traspasar' r.tipo %}{% querystring %}">{{ r.get_tipo_display }}</a>{% else %}{{ r.get_tipo_display }}{% endif %}</dt><dd>{{ r.titular.get_full_name|default:'Sin titular' }}</dd></div>{% endfor %}</dl>
+<section class="panel listado" aria-label="Registro de personas">
+  <form method="get" class="filtros" data-filtros="resultados-personas">
+    <label>Buscar<input type="search" name="q" value="{{ q }}" placeholder="Nombre, apellidos o correo"></label>
+    <label>Colectivo<select name="colectivo"><option value="">Todos</option><option value="pdi" {% if colectivo == 'pdi' %}selected{% endif %}>Profesorado</option><option value="ptgas" {% if colectivo == 'ptgas' %}selected{% endif %}>PTGAS</option></select></label>
+    <label>Acceso<select name="estado"><option value="todos" {% if estado == 'todos' %}selected{% endif %}>Todos</option><option value="activas" {% if estado == 'activas' %}selected{% endif %}>Habilitado</option><option value="bajas" {% if estado == 'bajas' %}selected{% endif %}>De baja</option></select></label>
+    {% include 'personas/orden.html' %}
+    <noscript><button class="boton secundario" type="submit">Aplicar filtros</button></noscript>
+  </form>
+  <div id="resultados-personas">
+  <div class="tabla-scroll" tabindex="0" aria-label="Tabla de personas"><table>
+    <thead><tr><th scope="col">Persona</th><th scope="col">Colectivo</th><th scope="col">Categoría</th><th scope="col">Despacho</th><th scope="col">Cargos y permisos</th><th scope="col">Acceso</th></tr></thead>
+    <tbody>
+    {% for persona in personas %}
+      <tr {% if user.dirige or not persona.administra %}data-fila-enlace{% endif %}>
+        <td>{% if user.dirige or not persona.administra %}<a class="nombre" data-destino-fila href="{% url 'editar' persona.pk %}{% querystring %}">{{ persona.get_full_name }}</a>{% else %}<strong>{{ persona.get_full_name }}</strong>{% endif %}<small>{{ persona.email }}</small></td>
+        <td>{{ persona.get_colectivo_display }}</td>
+        <td>{{ persona.categoria|default:'—' }}</td>
+        <td>{{ persona.despacho|default:'—' }}</td>
+        <td>{% for r in persona.responsabilidades.all %}<span class="cargo">{% if user.dirige %}<a href="{% url 'traspasar' r.tipo %}{% querystring %}">{{ r.get_tipo_display }}</a>{% else %}{{ r.get_tipo_display }}{% endif %}</span>{% endfor %}{% if persona.es_ptgas_autorizado %}<span class="cargo">PTGAS autorizado</span>{% endif %}{% for anual in persona.cargos_del_curso %}<span class="cargo">{{ anual.cargo }}</span>{% endfor %}</td>
+        <td>{% if persona.is_active %}Habilitado{% else %}De baja{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6">No hay personas que coincidan con los filtros.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  <p class="total-listado">{{ personas|length }} resultado{{ personas|length|pluralize }}</p>
+  </div>
+</section>
+{% endblock %}

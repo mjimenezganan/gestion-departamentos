@@ -1,0 +1,26 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block titulo_herramienta %}
+<div>
+  <h1>{% if pestana_admin %}Administración{% else %}{{ titulo }}{% endif %}</h1>
+</div>
+{% endblock %}
+{% block contenido %}
+{% if pestana_tribunales %}{% include 'personas/pestanas_tribunales.html' %}{% endif %}
+{% if pestana_admin %}{% include 'personas/pestanas_admin.html' %}{% endif %}
+{% if form %}
+<section class="panel formulario">
+  {% if pestana_admin %}<h2>{{ titulo }}</h2>{% endif %}
+  {% if volver %}<a class="atras" href="{{ volver }}">← Volver</a>{% endif %}
+  {% if descripcion %}<p>{{ descripcion }}</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+    {% include 'personas/campos.html' %}
+    {% if not boton or boton == 'Guardar' %}
+      <button class="boton boton-icono" type="submit" title="Guardar" aria-label="Guardar">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    {% else %}<button class="boton" type="submit">{{ boton }}</button>{% endif %}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block titulo_herramienta %}
+  <div><h1>{{ titulo }}</h1><p>{{ asignatura.nombre }} · {{ asignatura.titulacion.acronimo }} · {{ curso_actual }}</p></div>
+  {% if puede_anadir and not solicitud %}
+    <a class="boton boton-icono" href="{% url 'nueva_colaboracion' %}{% if preseleccionar %}{% querystring asignatura=asignatura.pk %}{% else %}{% querystring asignatura=None %}{% endif %}" title="Añadir solicitud" aria-label="Añadir solicitud">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+  {% endif %}
+{% endblock %}
+{% block contenido %}
+<p><a class="boton secundario" href="{{ volver }}">{% if solicitud %}Volver a la asignatura{% else %}Volver a las asignaturas{% endif %}</a></p>
+{% if not solicitud %}
+  <section class="panel seccion-academica">
+    <h2>Solicitudes de la asignatura</h2>
+    <p>{{ asignatura.ects|default_if_none:"Sin ECTS" }}{% if asignatura.ects != None %} ECTS{% endif %} · {{ numero_grupos }} grupo{{ numero_grupos|pluralize }} incluido{{ numero_grupos|pluralize }}{% if maximo %} · {{ maximo|floatformat:"-2" }} horas de referencia{% endif %}</p>
+    <div class="tabla-scroll" tabindex="0" aria-label="Solicitudes"><table>
+      <thead><tr><th scope="col">Persona beneficiaria</th><th scope="col">Modalidad</th><th scope="col">Horas</th><th scope="col">Estado</th><th scope="col">Registrada por</th></tr></thead>
+      <tbody>{% for fila in solicitudes %}<tr data-fila-enlace>
+        <td><a data-destino-fila href="{% url 'editar_colaboracion' asignatura.pk fila.pk %}{% querystring %}">{{ fila.beneficiario }}</a></td>
+        <td>{{ fila.beneficiario.get_tipo_display }}</td><td>{{ fila.horas|floatformat:"-2" }}</td>
+        <td>{{ fila.get_estado_display }}</td><td>{{ fila.autor.get_full_name }}</td>
+      </tr>{% empty %}<tr><td colspan="5">Todavía no hay solicitudes para esta asignatura.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+{% else %}
+  <section class="panel formulario">
+    <h2>{{ solicitud.beneficiario }}</h2>
+    <p>{{ solicitud.beneficiario.get_tipo_display }} · {{ solicitud.horas|floatformat:"-2" }} h · {{ solicitud.get_estado_display }}</p>
+    {% if puede_tramitar %}
+      {% if solicitud.estado != 'upm' %}
+        <p><a class="boton secundario" href="{% url 'colaboraciones' %}{% querystring q=asignatura.codigo %}#solicitudes-pendientes">Tramitar solicitudes</a></p>
+      {% endif %}
+      {% if solicitud.estado != 'solicitada' %}
+        <form method="post" class="acciones-en-linea">{% csrf_token %}
+          <input type="hidden" name="accion" value="estado">
+          {% if solicitud.estado == 'departamento' %}<button class="boton secundario" name="estado" value="solicitada">Retirar aprobación del Departamento</button>{% endif %}
+          {% if solicitud.estado == 'upm' %}<button class="boton secundario" name="estado" value="departamento">Retirar aprobación de la UPM</button>{% endif %}
+        </form>
+      {% endif %}
+    {% endif %}
+  </section>
+{% endif %}
+{% if form %}
+<section class="panel formulario">
+  <h2>{% if solicitud %}Editar solicitud{% else %}Registrar solicitud{% endif %}</h2>
+  {% if solicitud.estado != 'solicitada' and solicitud %}<p>Si cambias la persona, la modalidad o las horas, se reiniciará la aprobación.</p>{% endif %}
+  <form method="post">{% csrf_token %}
+    {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+    {% include 'personas/campos.html' %}
+    <div class="acciones-en-linea">
+      <button class="boton boton-icono" name="accion" value="guardar" title="Guardar solicitud" aria-label="Guardar solicitud">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+      {% if solicitud %}<button class="boton peligro" name="accion" value="borrar" formnovalidate>Borrar solicitud</button>{% endif %}
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

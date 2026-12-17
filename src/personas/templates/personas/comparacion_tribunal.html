@@ -1,0 +1,39 @@
+<section class="panel seccion-academica" aria-labelledby="titulo-historial-tribunal">
+  <h2 id="titulo-historial-tribunal">Historial de propuestas y designaciones</h2>
+  {% if nueva %}<p class="aviso cambio-interanual">Asignatura nueva respecto a {{ curso_anterior }}.</p>{% endif %}
+  <div class="tabla-scroll tabla-corta">
+    <table class="tabla-tribunales">
+      <thead><tr>
+        <th scope="col">Puesto</th>
+        {% for curso in cursos_anteriores %}<th scope="col">{{ curso }}</th>{% endfor %}
+        <th scope="col">{{ curso_actual }}</th>
+      </tr></thead>
+      <tbody>{% for puesto, anteriores in filas_designaciones %}<tr>
+        <th scope="row"{% if puesto.cambiado %} class="cambio-interanual"{% endif %}>{{ puesto.etiqueta }}</th>
+        {% for anterior, sin_asignatura in anteriores %}
+          <td>{% if sin_asignatura %}—{% else %}{{ anterior|default:'Sin designar' }}{% endif %}</td>
+        {% endfor %}
+        <td{% if puesto.cambiado %} class="cambio-interanual"{% endif %}>{{ puesto.actual|default:'Sin designar' }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% if solicitudes %}
+    <h3>Propuestas y cambios de {{ curso_actual }}</h3>
+    {% if aceptar_solicitudes %}
+      <form method="post" action="{% url 'aceptar_cambios_tribunales' %}{% querystring %}" class="acciones-en-linea">
+        {% csrf_token %}
+        <input type="hidden" name="tribunales" value="{{ tribunal.pk }}">
+        <button class="boton secundario" name="individual" value="1" type="submit">Revisar últimas solicitudes</button>
+      </form>
+    {% endif %}
+    {% include 'personas/solicitudes_tribunal.html' %}
+  {% else %}
+    <p>Todavía no hay cambios registrados en {{ curso_actual }}.</p>
+  {% endif %}
+  {% for curso, propuestas in propuestas_anteriores %}
+    <details class="historial-grupo">
+      <summary>Propuestas y cambios de {{ curso }}</summary>
+      {% include 'personas/solicitudes_tribunal.html' with solicitudes=propuestas resolver=False %}
+    </details>
+  {% endfor %}
+</section>

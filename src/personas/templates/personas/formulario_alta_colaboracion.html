@@ -1,0 +1,14 @@
+  {% if form %}
+    <form method="post"{% if alta_en_listado %} action="{% url 'colaboraciones' %}{% querystring %}"{% endif %}>
+      {% csrf_token %}
+      {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+      {% include 'personas/campos.html' %}
+      <div class="acciones-en-linea">
+        <button class="boton boton-icono" type="submit" title="Guardar solicitud" aria-label="Guardar solicitud">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+        {% if volver %}<a class="boton secundario" href="{{ volver }}">Cancelar</a>{% endif %}
+      </div>
+    </form>
+  {% else %}
+    <p>En este curso y fase no tienes asignaturas disponibles para registrar una solicitud.</p>
+    {% if volver %}<a class="boton secundario" href="{{ volver }}">Volver a las asignaturas</a>{% endif %}
+  {% endif %}

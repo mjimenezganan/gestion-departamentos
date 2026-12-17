@@ -1,0 +1,109 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Cotejo con Apolo{% endblock %}
+{% block titulo_herramienta %}<div><h1>Carga docente</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' %}
+<section class="panel seccion-academica">
+  <h2>Cotejo con Apolo</h2>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {% include 'personas/campos.html' %}
+    <p class="ayuda">Puedes adjuntar las descargas de grado y máster juntas, o la de una sola titulación. El cotejo cubre las asignaturas que figuran en los CSV.</p>
+    <button class="boton" type="submit">Cotejar</button>
+  </form>
+</section>
+{% if cotejado %}
+  <script defer src="{% static 'personas/cotejo-apolo.js' %}"></script>
+  <div data-cotejo-apolo>
+  <p>{{ nombres_archivos|length }} CSV · {{ titulaciones }} titulaciones · {{ materias }} asignaturas · {{ grupos_apolo }} grupos en Apolo</p>
+  {% if incluidos_otro_plan %}<p class="ayuda">{{ incluidos_otro_plan }} asignaturas figuran como incluidas en otro plan en Apolo.</p>{% endif %}
+  <p data-estado-apolo role="status" hidden></p>
+  <section class="panel seccion-academica" aria-labelledby="apolo-grupos">
+    <h2 id="apolo-grupos">Grupos de matrícula</h2>
+    {% if planes_ignorables %}
+      <div class="acciones-en-linea acciones-apolo">
+        {% for plan, token in planes_ignorables %}
+          <form method="post" action="{% url 'ignorar_desde_apolo' %}" data-ignorar-apolo
+                data-confirmacion="¿Quieres ignorar la titulación {{ plan.codigo }}? Se conservarán las horas guardadas. Puedes volver a incorporarla en Asignaturas y Titulaciones.">
+            {% csrf_token %}
+            <input type="hidden" name="accion_apolo" value="{{ token }}">
+            <button type="submit" class="boton secundario" title="Apolo indica que ninguna asignatura de {{ plan.nombre }} tiene matrícula">Ignorar titulación {{ plan.codigo }}</button>
+          </form>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if grupos %}
+      <div class="filtros filtros-catalogo filtros-en-fila filtros-apolo" aria-label="Filtrar grupos de matrícula" data-filtros-apolo data-aviso-sin-matricula="{{ aviso_sin_matricula }}" hidden>
+        <label>Asignatura<input type="search" data-buscar-asignatura placeholder="Nombre o código"></label>
+        <label>Titulación<select data-filtrar-titulacion>
+          <option value="">Todas</option>
+          {% for codigo, nombre in filtro_titulaciones %}<option value="{{ codigo }}">{{ codigo }}{% if nombre %} · {{ nombre }}{% endif %}</option>{% endfor %}
+        </select></label>
+        <label>Error<select data-filtrar-error>
+          <option value="">Todos</option>
+          {% for motivo, ayuda in filtro_errores %}<option value="{{ motivo }}">{{ motivo }}</option>{% endfor %}
+        </select></label>
+        {% if ignorar_en_bloque %}
+          <form method="post" action="{% url 'ignorar_desde_apolo' %}" class="accion-apolo-bloque" data-ignorar-apolo data-ignorar-visibles>
+            {% csrf_token %}
+            <button type="submit" class="boton secundario" disabled>Ignorar todas</button>
+          </form>
+        {% endif %}
+      </div>
+      {% for motivo, ayuda in filtro_errores %}<p class="ayuda ayuda-apolo" data-ayuda-apolo="{{ motivo }}" hidden>{{ ayuda }}</p>{% endfor %}
+      <p data-sin-grupos-filtrados hidden>No hay grupos para estos filtros.</p>
+      <div class="tabla-scroll" tabindex="0" aria-label="Diferencias de grupos con Apolo"><table>
+        <thead><tr><th scope="col">Titulación</th><th scope="col">Asignatura</th><th scope="col">Grupo</th><th scope="col">Comprobación</th></tr></thead>
+        <tbody>{% for clave, asignatura, grupo, motivo, token in grupos %}
+          <tr data-grupo-apolo data-plan="{{ clave.0 }}" data-asignatura="{{ clave.1 }}" data-busqueda="{{ clave.1 }} {{ asignatura }}" data-error="{{ motivo }}">
+            <td>{{ clave.0 }}</td><td>{{ asignatura }}<small>{{ clave.1 }}</small></td>
+            <td>{{ clave.3 }} · {{ clave.2 }}{% if grupo %}<small>{{ grupo }}</small>{% endif %}</td>
+            <td>{{ motivo }}
+              {% if token %}
+                <form method="post" action="{% url 'ignorar_desde_apolo' %}" class="accion-apolo-grupo" data-ignorar-apolo>
+                  {% csrf_token %}
+                  <input type="hidden" name="accion_apolo" value="{{ token }}">
+                  <button type="submit" class="boton secundario">Ignorar asignatura</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+    {% else %}<p>Los grupos del catálogo coinciden con los del ámbito cotejado.</p>{% endif %}
+  </section>
+  <section class="panel seccion-academica" aria-labelledby="apolo-horas">
+    <h2 id="apolo-horas">
+      {% if horas_por_asignatura %}
+        <button type="button" class="cabecera-horas-apolo" data-plegar-horas aria-expanded="false" aria-controls="apolo-horas-asignaturas">
+          Docencia registrada <small data-etiqueta-plegado>Desplegar todas</small>
+        </button>
+      {% else %}Docencia registrada{% endif %}
+    </h2>
+    <p class="ayuda">Se cotejan las asignaturas de las que el Departamento es responsable. El total de Apolo suma teoría, práctica y taller/laboratorio. El total local suma las horas de grupo principal y subgrupos tras el reparto entre matrículas.</p>
+    {% if horas_por_asignatura %}
+      <div id="apolo-horas-asignaturas">
+        {% for clave, asignatura, diferencias in horas_por_asignatura %}
+          <details class="asignatura-horas-apolo" data-horas-apolo data-plan="{{ clave.0 }}" data-asignatura="{{ clave.1 }}">
+            <summary><strong>{{ asignatura }}</strong> · {{ clave.0 }} · {{ clave.1 }}<small>{{ diferencias|length }} incidencia{{ diferencias|length|pluralize:"s" }}</small></summary>
+            <div class="tabla-scroll" tabindex="0" aria-label="Diferencias de docencia de {{ asignatura }}"><table>
+              <thead><tr><th scope="col">Grupo</th><th scope="col">Docente</th>
+                <th scope="col">Horas locales</th><th scope="col">Horas en Apolo</th><th scope="col">Diferencia</th><th scope="col">Comprobación</th></tr></thead>
+              <tbody>{% for grupo, nombre, docente, locales, apolo, diferencia, motivo in diferencias %}
+                <tr><td>{{ grupo.3 }} · {{ grupo.2 }}</td>
+                  <td>{{ docente }}</td><td>{% if locales != None %}{{ locales|floatformat:"-2" }}{% else %}—{% endif %}</td>
+                  <td>{% if apolo != None %}{{ apolo|floatformat:"-2" }}{% else %}—{% endif %}</td>
+                  <td>{% if diferencia != None %}{% if diferencia > 0 %}+{% endif %}{{ diferencia|floatformat:"-2" }}{% else %}—{% endif %}</td>
+                  <td>{{ motivo }}</td></tr>
+              {% endfor %}</tbody>
+            </table></div>
+          </details>
+        {% endfor %}
+      </div>
+      <p data-sin-diferencias-horas hidden>Las horas coinciden dentro del ámbito cotejado.</p>
+    {% else %}<p>Las horas coinciden dentro del ámbito cotejado.</p>{% endif %}
+  </section>
+  </div>
+{% endif %}
+{% endblock %}

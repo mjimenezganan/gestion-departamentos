@@ -1,0 +1,10 @@
+<div class="cabecera-asignatura">
+  <h1>Coordinadores y Tribunales</h1>
+  {% if tribunal %}
+    <div class="resumen-asignatura">
+      <h2>{{ tribunal.ficha_asignatura.nombre|default:tribunal.asignatura }}
+        <small>{% if tribunal.ficha_asignatura_id %}{{ tribunal.ficha_asignatura.titulacion.nombre }} · {{ tribunal.ficha_asignatura.titulacion.codigo }}{% else %}{{ tribunal.titulacion }}{% endif %}</small>
+      </h2>
+    </div>
+  {% endif %}
+</div>

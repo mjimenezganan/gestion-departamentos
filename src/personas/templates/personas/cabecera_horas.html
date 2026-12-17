@@ -1,0 +1,25 @@
+{% load l10n %}
+<div class="cabecera-asignatura">
+  <h1>Carga docente</h1>
+  <div class="resumen-asignatura" data-resumen-asignatura data-ects="{{ asignatura.ects|unlocalize }}">
+    <h2>{{ asignatura.nombre }}<small>{{ asignatura.titulacion.nombre }} · {{ asignatura.titulacion.codigo }}</small></h2>
+    <dl>
+      <div><dt>Impartición</dt><dd>{{ imparticion|join:", " }}</dd></div>
+      <div><dt>Semestre</dt><dd>{{ semestres|join:", "|default:"—" }}</dd></div>
+      <div><dt>ECTS</dt><dd>{% if asignatura.ects != None %}{{ asignatura.ects|floatformat:"-2" }}{% else %}—{% endif %}</dd></div>
+    </dl>
+    <div class="resumen-horas">
+      <table class="tabla-resumen-horas" aria-label="Horas medias de la asignatura">
+        <thead><tr><th scope="col"><span class="solo-lectura-visual">Unidad</span></th><th scope="col">Grupo principal</th><th scope="col">Subgrupos</th><th scope="col">Total</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">h/alumno</th><td data-media-comunes>{{ comunes_media|floatformat:"-2" }}</td><td data-media-pequenas>{{ pequenas_media|floatformat:"-2" }}</td><td data-media-total>{{ total_media|floatformat:"-2" }}</td></tr>
+          <tr><th scope="row">h/ECTS</th><td data-comunes-ects>{% if comunes_ects != None %}{{ comunes_ects|floatformat:"-2" }}{% else %}—{% endif %}</td><td data-pequenas-ects>{% if pequenas_ects != None %}{{ pequenas_ects|floatformat:"-2" }}{% else %}—{% endif %}</td><td data-media-ects>{% if media_ects != None %}{{ media_ects|floatformat:"-2" }}{% else %}—{% endif %}</td></tr>
+        </tbody>
+      </table>
+      <span class="aviso-horas" data-aviso-pequenas{% if not aviso_pequenas %} hidden{% endif %}>⚠ Las horas de subgrupos varían entre clases</span>
+      <span class="aviso-horas" data-aviso-ects{% if not aviso_ects or media_ects == None %} hidden{% endif %}>⚠ El total de h/ECTS varía entre clases</span>
+    </div>
+    {% if puede_cambiar_reporte %}{% include 'personas/accion_reporte_docencia.html' with origen='ficha' %}{% endif %}
+    {% if puede_guardar %}<button class="boton boton-icono" type="submit" form="horas-asignatura" title="Guardar docencia de la asignatura" aria-label="Guardar docencia de la asignatura">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>{% endif %}
+  </div>
+</div>

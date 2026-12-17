@@ -1,0 +1,18 @@
+<tr{% if integrante %} class="integrante-fusion"{% endif %}>
+  <td>{% if fila.agrupable and not fila.fusionada and not integrante %}
+    <input type="checkbox" name="clases" value="{{ fila.clave }}" aria-label="Seleccionar {{ fila.nombre }} · {{ fila.periodo }}"{% if fila.clave in seleccionadas %} checked{% endif %}>
+  {% endif %}</td>
+  <th scope="row">
+    {% if es_administracion and not asignatura and not fila.unida and fila.coordinador %}
+      <a class="nombre-grupo" href="{{ ruta }}?asignatura={{ fila.matriculas.0.asignatura_id }}" title="{{ fila.nombre }} · Ver asignaturas de la misma coordinación">{{ fila.nombre }}</a>
+    {% else %}<span class="nombre-grupo" title="{{ fila.nombre }}">{{ fila.nombre }}</span>{% endif %}
+  </th>
+  <td>{% if not fila.unida %}{{ fila.matriculas.0.asignatura.titulacion.codigo }}{% endif %}</td>
+  <td>{{ fila.periodo }}</td><td></td>
+  <td><div class="acciones-aula">
+    {% if fila.editable %}
+      <input type="text" name="aula-{{ fila.clave }}" maxlength="100" value="{{ fila.clase.aula }}" aria-label="Aula de {{ fila.nombre }} · {{ fila.periodo }}">
+      <button class="boton boton-icono" name="guardar_aula" value="{{ fila.clave }}" title="Guardar aula" aria-label="Guardar aula">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    {% else %}<span class="nombre-grupo" title="{{ fila.clase.aula }}">{{ fila.clase.aula|default:"—" }}</span>{% endif %}
+  </div></td>
+</tr>

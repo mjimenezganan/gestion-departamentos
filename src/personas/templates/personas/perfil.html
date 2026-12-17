@@ -1,0 +1,18 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Mi ficha{% endblock %}
+{% block titulo_herramienta %}<div><h1>Mi ficha</h1><p>{{ user.get_full_name }}</p></div>{% endblock %}
+{% block contenido %}
+<section class="panel estrecho">
+  <dl class="ficha">
+    <dt>Correo UPM</dt><dd>{{ user.email }}</dd>
+    <dt>Colectivo</dt><dd>{{ user.get_colectivo_display }}</dd>
+    {% if user.categoria %}<dt>Categoría</dt><dd>{{ user.categoria }}</dd>{% endif %}
+    {% if user.colectivo == 'pdi' %}
+      <dt>Despacho</dt><dd>{{ user.despacho|default:"—" }}</dd>
+      <dt>Horas semanales de tutorías</dt><dd>{{ user.horas_tutorias }} h</dd>
+    {% endif %}
+    {% if user.area %}<dt>Área de conocimiento</dt><dd>{{ user.area }}</dd>{% endif %}
+    {% if cargos %}<dt>Cargos del curso</dt><dd>{% for anual in cargos %}{{ anual.cargo }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+  </dl>
+</section>
+{% endblock %}

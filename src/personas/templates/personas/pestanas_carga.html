@@ -1,0 +1,6 @@
+<nav class="pestanas" aria-label="Carga docente">
+  <a href="{% url 'agrupaciones_docentes' %}"{% if pestana_carga == 'aulas' %} aria-current="page"{% endif %}>Aulas y fusiones de grupos</a>
+  <a href="{% url 'carga_docente' %}"{% if not pestana_carga %} aria-current="page"{% endif %}>Horas de docencia</a>
+  <a href="{% url 'docentes_adicionales' 'externos' %}"{% if pestana_carga == 'externos' %} aria-current="page"{% endif %}>Docentes externos</a>
+  {% if user.administra %}<a href="{% url 'cotejo_apolo' %}"{% if pestana_carga == 'apolo' %} aria-current="page"{% endif %}>Cotejo con Apolo</a>{% endif %}
+</nav>

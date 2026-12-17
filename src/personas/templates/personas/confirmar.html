@@ -1,0 +1,17 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Confirmar acceso{% endblock %}
+{% block contenido %}
+<section class="panel estrecho">
+  <h1>Confirma tu acceso</h1>
+  {% if invalido %}
+    <p class="errores" role="alert">El enlace no es válido, ha caducado o ya se ha utilizado.</p>
+    <a href="{% url 'acceso' %}">Solicitar otro enlace</a>
+  {% else %}
+    <p id="estado-enlace">Pulsa el botón para iniciar sesión.</p>
+    <form method="post" id="confirmar-enlace">{% csrf_token %}{{ form.token }}<button class="boton" type="submit" disabled>Iniciar sesión</button></form>
+    <a class="atras" href="{% url 'acceso' %}">Solicitar otro enlace</a>
+    <script defer src="{% static 'personas/enlace.js' %}"></script>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% if casilla == True %}
+  Siempre
+{% elif casilla == False %}
+  —
+{% else %}
+  {{ casilla }}{{ casilla.errors }}
+{% endif %}

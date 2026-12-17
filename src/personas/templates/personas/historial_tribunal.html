@@ -1,0 +1,7 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Tribunal{% endblock %}
+{% block titulo_herramienta %}{% include 'personas/cabecera_tribunal.html' %}{% endblock %}
+{% block contenido %}
+{% if pestana_tribunales %}{% include 'personas/pestanas_tribunales.html' %}{% endif %}
+{% include 'personas/comparacion_tribunal.html' %}
+{% endblock %}

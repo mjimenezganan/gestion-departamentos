@@ -1,0 +1,24 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<section class="panel formulario">
+  <h2>Restaurar {{ copia.etiqueta }}</h2>
+  <p class="nombre-backup">{{ copia.nombre }}</p>
+  <p>Fecha de la copia {{ copia.creado|date:"d/m/Y H:i:s" }}.</p>
+  {% with alcance=copia.alcance %}
+  <ul class="aviso aviso-error">
+    {% if alcance.personal %}<li>Se sustituirán las fichas de Personal.</li>{% endif %}
+    {% if alcance.administracion %}<li>Se sustituirán la configuración y las autorizaciones de Administración.</li>{% endif %}
+    {% if alcance.todos_cursos %}<li>Se sustituirán todos los cursos. Se eliminarán los que estén ausentes en la copia. Cursos incluidos: {{ copia.periodos|default:"ninguno" }}.</li>
+    {% elif alcance.cursos %}<li>Se sustituirán o crearán los cursos indicados en la copia.</li>{% endif %}
+    {% if alcance.personal or alcance.administracion %}<li>Se cerrarán las sesiones abiertas.</li>{% endif %}
+    <li>Si falta algún dato necesario para un registro que debe conservarse o restaurarse, se cancelará la restauración.</li>
+  </ul>
+  {% endwith %}
+  <form method="post" class="acciones-en-linea">
+    {% csrf_token %}
+    <input type="hidden" name="confirmacion" value="{{ confirmacion }}">
+    <button class="boton peligro" name="restaurar" value="1" type="submit">Confirmar restauración</button>
+    <a class="boton secundario" href="{{ volver }}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

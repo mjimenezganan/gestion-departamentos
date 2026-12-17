@@ -1,0 +1,16 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block titulo_herramienta %}<div><h1>{{ titulo }}</h1><p>Curso de destino {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <a class="atras" href="{% url 'catalogo_docente' %}{% querystring %}">← Asignaturas y Titulaciones</a>
+  {% if planes %}
+    <p class="aviso">La importación sustituirá {{ planes }} {% if planes == 1 %}titulación{% else %}titulaciones{% endif %} y {{ asignaturas }} asignatura{{ asignaturas|pluralize }} del curso. Las asignaturas actuales, incluidas las archivadas, se eliminarán de forma definitiva.</p>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {% include 'personas/campos.html' %}
+    <button class="boton" type="submit">{{ titulo }}</button>
+  </form>
+</section>
+{% endblock %}

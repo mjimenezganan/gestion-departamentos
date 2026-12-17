@@ -1,0 +1,37 @@
+<div class="acciones-en-linea" data-importacion-grupo
+     data-url="{% url 'importar_grupo_docente' asignatura.pk %}"
+     data-curso="{{ curso_actual.pk }}" data-titulacion="{{ asignatura.titulacion_id }}"
+     data-asignatura="{{ asignatura.pk }}" data-periodo="{{ bloque.periodo }}" data-codigo="{{ bloque.codigo }}">
+  <details class="menu-importar-grupo">
+    <summary class="boton boton-icono" title="Importar docencia del grupo" aria-label="Importar docencia del grupo">
+      {% include 'personas/icono_accion.html' with icono='importar' only %}
+    </summary>
+    <div class="panel opciones-importar-grupo">
+      {% for pk, nombre, periodo in bloque.origenes_actuales %}
+        <button type="button" class="boton secundario" {% if pk %}data-origen-grupo="{{ pk }}"{% else %}disabled{% endif %}>
+          {{ nombre }} · {{ periodo }}{% if not pk %} · Sin horas{% endif %}
+        </button>
+      {% endfor %}
+      <button type="button" class="boton secundario" data-elegir-grupo>Elegir por curso, titulación y asignatura…</button>
+    </div>
+  </details>
+  <button type="button" class="boton peligro boton-icono" data-borrar-grupo title="Borrar docencia del grupo" aria-label="Borrar docencia del grupo">
+    {% include 'personas/icono_accion.html' with icono='borrar' only %}
+  </button>
+  <dialog class="dialogo-grupo panel" aria-labelledby="{{ bloque.grupo_id }}-importar">
+    <h3 id="{{ bloque.grupo_id }}-importar">Importar docencia de un grupo</h3>
+    <div class="campos-importar-grupo">
+      <label>Curso<select data-nivel="curso"></select></label>
+      <label>Titulación<select data-nivel="titulacion" disabled></select></label>
+      <label>Asignatura<select data-nivel="asignatura" disabled></select></label>
+      <label>Grupo de clase<select data-nivel="grupo" disabled></select></label>
+    </div>
+    <p class="ayuda" data-estado-selector role="status" hidden></p>
+    <div class="acciones-en-linea">
+      <button type="button" class="boton secundario" data-cerrar-selector>Cancelar</button>
+      <button type="button" class="boton boton-icono" data-aplicar-importacion title="Cargar docencia" aria-label="Cargar docencia" disabled>
+        {% include 'personas/icono_accion.html' with icono='importar' only %}
+      </button>
+    </div>
+  </dialog>
+</div>

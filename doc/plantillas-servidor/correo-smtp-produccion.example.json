@@ -1,0 +1,19 @@
+{
+  "envioHabilitado": false,
+  "smtp": {
+    "servidor": "smtp.ejemplo.invalid",
+    "puerto": 587,
+    "tls": "starttls",
+    "verificarCertificado": true,
+    "remitente": "gestion@ejemplo.invalid",
+    "usuario": "gestion@ejemplo.invalid",
+    "contrasena": "REEMPLAZAR_CREDENCIAL_SMTP"
+  },
+  "cuentasMySQL": {
+    "base": "dlsiis_correo",
+    "usuario": "dlsiis_correo",
+    "contrasena": "REEMPLAZAR_CLAVE_MYSQL_DEL_PROXY"
+  },
+  "maximoPorHora": 50,
+  "maximoPorDestinatarioPorHora": 4
+}

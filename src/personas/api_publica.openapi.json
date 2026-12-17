@@ -1,0 +1,529 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "API pública de Gestión de Docencia",
+    "version": "1.0.0",
+    "description": "API pública de solo lectura (GET). Cada curso se publica cuando su fase tiene habilitado el permiso Publicar curso en la API. Las relaciones de docencia proceden de las horas registradas. El servicio es de solo lectura y no requiere una cuenta."
+  },
+  "servers": [{"url": "./"}],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "consultarIndice",
+        "summary": "Descubrir las rutas principales de la API",
+        "responses": {"200": {"$ref": "#/components/responses/Indice"}}
+      }
+    },
+    "/profesores": {
+      "get": {
+        "operationId": "listarProfesores",
+        "summary": "Listar profesorado del Departamento",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaProfesores"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        },
+        "description": "En el curso más reciente disponible para la API se incluyen solo las cuentas activas. En un curso anterior se usa la adscripción activa de ese curso."
+      }
+    },
+    "/profesores/{id_profesor}": {
+      "get": {
+        "operationId": "consultarProfesor",
+        "summary": "Consultar la ficha de un profesor",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/IdProfesor"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/FichaProfesor"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        },
+        "description": "La ficha incluye el horario en el campo tutorias, que puede estar vacío."
+      }
+    },
+    "/profesores/{id_profesor}/asignaturas": {
+      "get": {
+        "operationId": "listarAsignaturasDeProfesor",
+        "summary": "Listar asignaturas impartidas por un profesor",
+        "parameters": [
+          {"$ref": "#/components/parameters/Curso"},
+          {"$ref": "#/components/parameters/IdProfesor"},
+          {"$ref": "#/components/parameters/Titulacion"}
+        ],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaAsignaturas"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/asignaturas": {
+      "get": {
+        "operationId": "listarAsignaturas",
+        "summary": "Listar asignaturas en las que participa el Departamento",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/Titulacion"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaAsignaturas"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/asignaturas/{id_asignatura}": {
+      "get": {
+        "operationId": "consultarAsignatura",
+        "summary": "Consultar la ficha de una asignatura",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/IdAsignatura"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/FichaAsignatura"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/asignaturas/{id_asignatura}/profesores": {
+      "get": {
+        "operationId": "listarProfesoresDeAsignatura",
+        "summary": "Listar profesorado que imparte una asignatura",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/IdAsignatura"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaProfesores"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/titulaciones": {
+      "get": {
+        "operationId": "listarTitulaciones",
+        "summary": "Listar titulaciones en las que participa el Departamento",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaTitulaciones"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/titulaciones/profesores": {
+      "get": {
+        "operationId": "listarProfesoresDeTitulaciones",
+        "summary": "Listar profesorado que imparte en las titulaciones publicadas",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/Titulacion"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaProfesores"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/titulaciones/{id_titulacion}": {
+      "get": {
+        "operationId": "consultarTitulacion",
+        "summary": "Consultar la ficha de una titulación",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/IdTitulacion"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/FichaTitulacion"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/titulaciones/{id_titulacion}/asignaturas": {
+      "get": {
+        "operationId": "listarAsignaturasDeTitulacion",
+        "summary": "Listar las asignaturas de una titulación",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/IdTitulacion"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaAsignaturas"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    },
+    "/titulaciones/{id_titulacion}/profesores": {
+      "get": {
+        "operationId": "listarProfesoresDeTitulacion",
+        "summary": "Listar profesorado que imparte en una titulación",
+        "parameters": [{"$ref": "#/components/parameters/Curso"}, {"$ref": "#/components/parameters/IdTitulacion"}],
+        "responses": {
+          "200": {"$ref": "#/components/responses/ListaProfesores"},
+          "400": {"$ref": "#/components/responses/SolicitudInvalida"},
+          "404": {"$ref": "#/components/responses/NoDisponible"}
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Curso": {
+        "name": "curso",
+        "in": "query",
+        "description": "Año de inicio y dos dígitos del siguiente. Por defecto se usa el curso más reciente cuya fase publica la API.",
+        "schema": {"type": "string", "pattern": "^[0-9]{6}$", "examples": ["202627"]}
+      },
+      "Titulacion": {
+        "name": "titulacion",
+        "in": "query",
+        "description": "Código de la titulación.",
+        "schema": {"type": "string"}
+      },
+      "IdProfesor": {
+        "name": "id_profesor",
+        "in": "path",
+        "required": true,
+        "description": "Cuenta institucional antes de @upm.es.",
+        "schema": {"type": "string"}
+      },
+      "IdAsignatura": {
+        "name": "id_asignatura",
+        "in": "path",
+        "required": true,
+        "description": "Identificador compuesto por el código de titulación y el de asignatura, separados por dos puntos.",
+        "schema": {"type": "string"}
+      },
+      "IdTitulacion": {
+        "name": "id_titulacion",
+        "in": "path",
+        "required": true,
+        "description": "Código de la titulación.",
+        "schema": {"type": "string"}
+      }
+    },
+    "schemas": {
+      "Indice": {
+        "type": "object",
+        "required": ["documentacion", "openapi", "profesores", "asignaturas", "titulaciones"],
+        "properties": {
+          "documentacion": {"type": "string", "format": "uri-reference"},
+          "openapi": {"type": "string", "format": "uri-reference"},
+          "profesores": {"type": "string", "format": "uri-reference"},
+          "asignaturas": {"type": "string", "format": "uri-reference"},
+          "titulaciones": {"type": "string", "format": "uri-reference"}
+        },
+        "additionalProperties": false
+      },
+      "CursoDevuelto": {
+        "type": "string",
+        "pattern": "^[0-9]{6}$",
+        "description": "Curso académico que se consultó efectivamente, aunque se omitiera el parámetro curso.",
+        "examples": ["202728"]
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error", "mensaje"],
+        "properties": {"error": {"type": "string"}, "mensaje": {"type": "string"}},
+        "additionalProperties": false
+      },
+      "Profesor": {
+        "type": "object",
+        "required": ["id", "nombre", "apellidos"],
+        "properties": {"id": {"type": "string"}, "nombre": {"type": "string"}, "apellidos": {"type": "string"}},
+        "additionalProperties": false
+      },
+      "ProfesorDetalle": {
+        "type": "object",
+        "required": ["id", "nombre", "apellidos", "tutorias"],
+        "properties": {
+          "id": {"type": "string"},
+          "nombre": {"type": "string"},
+          "apellidos": {"type": "string"},
+          "tutorias": {"type": "array", "items": {"$ref": "#/components/schemas/Tutoria"}}
+        },
+        "additionalProperties": false
+      },
+      "Tutoria": {
+        "type": "object",
+        "required": ["dia", "inicio", "fin"],
+        "properties": {
+          "dia": {"type": "integer", "minimum": 1, "maximum": 5, "description": "Lunes (1) a viernes (5)."},
+          "inicio": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"},
+          "fin": {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"}
+        },
+        "additionalProperties": false
+      },
+      "Titulacion": {
+        "type": "object",
+        "required": ["id", "nombre", "acronimo"],
+        "properties": {"id": {"type": "string"}, "nombre": {"type": "string"}, "acronimo": {"type": "string"}},
+        "additionalProperties": false
+      },
+      "TitulacionDetalle": {
+        "type": "object",
+        "required": ["id", "nombre", "acronimo", "asignaturas"],
+        "properties": {
+          "id": {"type": "string"},
+          "nombre": {"type": "string"},
+          "acronimo": {"type": "string"},
+          "asignaturas": {"type": "array", "items": {"$ref": "#/components/schemas/Asignatura"}}
+        },
+        "additionalProperties": false
+      },
+      "Asignatura": {
+        "type": "object",
+        "required": ["id", "codigo", "nombre", "titulacion", "ects", "curso_plan", "imparticion", "idiomas", "tipo"],
+        "properties": {
+          "id": {"type": "string", "examples": ["10DE:DE101"]},
+          "codigo": {"type": "string"},
+          "nombre": {"type": "string"},
+          "titulacion": {"$ref": "#/components/schemas/Titulacion"},
+          "ects": {"type": ["number", "null"]},
+          "curso_plan": {"type": "string"},
+          "imparticion": {"type": "array", "items": {"enum": ["1S", "2S", "I", "A"]}},
+          "idiomas": {"type": "string"},
+          "tipo": {"type": "string"}
+        },
+        "additionalProperties": false
+      },
+      "ListaProfesores": {
+        "type": "object",
+        "required": ["curso", "profesores"],
+        "properties": {
+          "curso": {"$ref": "#/components/schemas/CursoDevuelto"},
+          "profesores": {"type": "array", "items": {"$ref": "#/components/schemas/Profesor"}}
+        },
+        "additionalProperties": false
+      },
+      "FichaProfesor": {
+        "type": "object",
+        "required": ["curso", "profesor"],
+        "properties": {
+          "curso": {"$ref": "#/components/schemas/CursoDevuelto"},
+          "profesor": {"$ref": "#/components/schemas/ProfesorDetalle"}
+        },
+        "additionalProperties": false
+      },
+      "ListaAsignaturas": {
+        "type": "object",
+        "required": ["curso", "asignaturas"],
+        "properties": {
+          "curso": {"$ref": "#/components/schemas/CursoDevuelto"},
+          "asignaturas": {"type": "array", "items": {"$ref": "#/components/schemas/Asignatura"}}
+        },
+        "additionalProperties": false
+      },
+      "FichaAsignatura": {
+        "type": "object",
+        "required": ["curso", "asignatura"],
+        "properties": {
+          "curso": {"$ref": "#/components/schemas/CursoDevuelto"},
+          "asignatura": {"$ref": "#/components/schemas/Asignatura"}
+        },
+        "additionalProperties": false
+      },
+      "ListaTitulaciones": {
+        "type": "object",
+        "required": ["curso", "titulaciones"],
+        "properties": {
+          "curso": {"$ref": "#/components/schemas/CursoDevuelto"},
+          "titulaciones": {"type": "array", "items": {"$ref": "#/components/schemas/TitulacionDetalle"}}
+        },
+        "additionalProperties": false
+      },
+      "FichaTitulacion": {
+        "type": "object",
+        "required": ["curso", "titulacion"],
+        "properties": {
+          "curso": {"$ref": "#/components/schemas/CursoDevuelto"},
+          "titulacion": {"$ref": "#/components/schemas/TitulacionDetalle"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "Indice": {
+        "description": "Rutas principales de la instalación, con el prefijo de despliegue cuando corresponde.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/Indice"},
+            "example": {
+              "documentacion": "/api/v1/docs",
+              "openapi": "/api/v1/openapi.json",
+              "profesores": "/api/v1/profesores",
+              "asignaturas": "/api/v1/asignaturas",
+              "titulaciones": "/api/v1/titulaciones"
+            }
+          }
+        }
+      },
+      "SolicitudInvalida": {
+        "description": "El parámetro curso tiene un formato inválido o se repite.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "NoDisponible": {
+        "description": "El curso o el recurso no existe, o la fase del curso no publica la API.",
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+      },
+      "ListaProfesores": {
+        "description": "Datos publicados. El campo curso identifica el año académico de la respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ListaProfesores"},
+            "example": {
+              "curso": "202728",
+              "profesores": [
+                {
+                  "id": "docente.pruebas",
+                  "nombre": "Docente",
+                  "apellidos": "de Pruebas"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "FichaProfesor": {
+        "description": "Datos publicados. El campo curso identifica el año académico de la respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/FichaProfesor"},
+            "example": {
+              "curso": "202728",
+              "profesor": {
+                "id": "docente.pruebas",
+                "nombre": "Docente",
+                "apellidos": "de Pruebas",
+                "tutorias": [
+                  {
+                    "dia": 2,
+                    "inicio": "10:00",
+                    "fin": "13:00"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "ListaAsignaturas": {
+        "description": "Datos publicados. El campo curso identifica el año académico de la respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ListaAsignaturas"},
+            "example": {
+              "curso": "202728",
+              "asignaturas": [
+                {
+                  "id": "10DE:DE101",
+                  "codigo": "DE101",
+                  "nombre": "Redes de sistemas",
+                  "titulacion": {
+                    "id": "10DE",
+                    "nombre": "Grado de demostración en Sistemas",
+                    "acronimo": "GDS"
+                  },
+                  "ects": 6,
+                  "curso_plan": "3",
+                  "imparticion": [
+                    "1S"
+                  ],
+                  "idiomas": "Español",
+                  "tipo": "OB"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "FichaAsignatura": {
+        "description": "Datos publicados. El campo curso identifica el año académico de la respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/FichaAsignatura"},
+            "example": {
+              "curso": "202728",
+              "asignatura": {
+                "id": "10DE:DE101",
+                "codigo": "DE101",
+                "nombre": "Redes de sistemas",
+                "titulacion": {
+                  "id": "10DE",
+                  "nombre": "Grado de demostración en Sistemas",
+                  "acronimo": "GDS"
+                },
+                "ects": 6,
+                "curso_plan": "3",
+                "imparticion": [
+                  "1S"
+                ],
+                "idiomas": "Español",
+                "tipo": "OB"
+              }
+            }
+          }
+        }
+      },
+      "ListaTitulaciones": {
+        "description": "Datos publicados. El campo curso identifica el año académico de la respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/ListaTitulaciones"},
+            "example": {
+              "curso": "202728",
+              "titulaciones": [
+                {
+                  "id": "10DE",
+                  "nombre": "Grado de demostración en Sistemas",
+                  "acronimo": "GDS",
+                  "asignaturas": [
+                    {
+                      "id": "10DE:DE101",
+                      "codigo": "DE101",
+                      "nombre": "Redes de sistemas",
+                      "titulacion": {
+                        "id": "10DE",
+                        "nombre": "Grado de demostración en Sistemas",
+                        "acronimo": "GDS"
+                      },
+                      "ects": 6,
+                      "curso_plan": "3",
+                      "imparticion": [
+                        "1S"
+                      ],
+                      "idiomas": "Español",
+                      "tipo": "OB"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "FichaTitulacion": {
+        "description": "Datos publicados. El campo curso identifica el año académico de la respuesta.",
+        "content": {
+          "application/json": {
+            "schema": {"$ref": "#/components/schemas/FichaTitulacion"},
+            "example": {
+              "curso": "202728",
+              "titulacion": {
+                "id": "10DE",
+                "nombre": "Grado de demostración en Sistemas",
+                "acronimo": "GDS",
+                "asignaturas": [
+                  {
+                    "id": "10DE:DE101",
+                    "codigo": "DE101",
+                    "nombre": "Redes de sistemas",
+                    "titulacion": {
+                      "id": "10DE",
+                      "nombre": "Grado de demostración en Sistemas",
+                      "acronimo": "GDS"
+                    },
+                    "ects": 6,
+                    "curso_plan": "3",
+                    "imparticion": [
+                      "1S"
+                    ],
+                    "idiomas": "Español",
+                    "tipo": "OB"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

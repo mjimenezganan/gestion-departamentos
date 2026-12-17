@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!src/
+!src/**
+!logo/
+!logo/svg/
+!logo/svg/**
+!examples/
+!examples/backup-prueba-completo.zip
+**/__pycache__/

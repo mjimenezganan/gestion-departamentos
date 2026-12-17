@@ -1,0 +1,9 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Acceso administrativo{% endblock %}
+{% block contenido %}
+<section class="panel estrecho">
+  <a class="atras" href="{% url 'acceso' %}">← Acceso institucional</a>
+  <h1>Acceso administrativo</h1>
+  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton" type="submit">Entrar</button></form>
+</section>
+{% endblock %}

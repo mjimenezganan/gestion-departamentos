@@ -1,0 +1,37 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ registro.nombre }}{% endblock %}
+{% block titulo_herramienta %}<div><h1>{{ registro.nombre }}</h1><p>{{ registro.codigo }} · {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_catalogo.html' %}
+<section class="panel formulario">
+  <dl>
+    {% if tipo == 'asignaturas' %}
+      <dt>Titulación</dt><dd>{{ registro.titulacion.nombre }}</dd>
+      <dt>Curso</dt><dd>{{ registro.curso_plan|default:'—' }}</dd>
+      <dt>Tipo de asignatura</dt><dd>{{ tipo_asignatura|default:'—' }}</dd>
+      <dt>Departamento responsable</dt><dd>{{ departamentos|join:', '|default:'—' }}{% if departamento_propio.codigo_departamento in registro.responsables %} (incluye al Departamento propio){% endif %}</dd>
+      <dt>Departamentos participantes</dt><dd>{{ participantes|join:', '|default:'—' }}</dd>
+      <dt>Idiomas</dt><dd>{{ registro.idiomas|default:'—' }}</dd>
+      <dt>Impartición</dt><dd>{{ registro.periodos|join:', ' }}</dd>
+      <dt>Grupos de matrícula</dt><dd>{{ total_grupos_matricula }}</dd>
+      <dt>Grupos incluidos en el recuento</dt><dd>{{ total_grupos_computables }}</dd>
+      <dt>ECTS</dt><dd>{{ registro.ects|default_if_none:'—' }}</dd>
+      <dt>Responsabilidad del Departamento (%)</dt><dd>{{ registro.responsabilidad|default_if_none:'—' }}</dd>
+      <dt>Coordinada por el Departamento</dt><dd>{{ registro.coordinada|yesno:'Sí,No' }}</dd>
+    {% else %}
+      <dt>Acrónimo</dt><dd>{{ registro.acronimo }}</dd>
+    {% endif %}
+  </dl>
+</section>
+{% if grupos_matricula %}
+<section class="panel seccion-academica">
+  <h2>Grupos de matrícula</h2>
+  <div class="tabla-scroll" tabindex="0" aria-label="Grupos de matrícula"><table>
+    <thead><tr><th scope="col">Impartición</th><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Idioma</th><th scope="col">Cómputo</th></tr></thead>
+    <tbody>{% for periodo, grupos in grupos_matricula %}{% for grupo in grupos %}
+      <tr><td>{{ periodo }}</td><td>{{ grupo.codigo_grupo|default:grupo }}</td><td>{{ grupo.nombre_grupo|default:"—" }}</td><td>{{ grupo.idioma|default:"—" }}</td><td>{% if grupo.excluido %}Excluido{% else %}Incluido{% endif %}</td></tr>
+    {% endfor %}{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

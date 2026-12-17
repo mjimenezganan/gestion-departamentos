@@ -1,0 +1,88 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Asignaturas y Titulaciones{% endblock %}
+{% block titulo_herramienta %}
+<div><h1>Asignaturas y Titulaciones</h1><p>Curso {{ curso_actual }}</p></div>
+{% endblock %}
+{% block contenido %}
+<div class="barra-pestanas">{% include 'personas/pestanas_catalogo.html' %}
+  <div class="acciones-en-linea">
+    {% if importar_catalogo %}
+      <a class="boton" href="{% url 'importar_catalogo' 'apiupm' %}{% querystring %}">Descargar de ApiUPM</a>
+      <a class="boton secundario" href="{% url 'importar_catalogo' 'curso' %}{% querystring %}">Copiar de otro curso</a>
+    {% endif %}
+    {% if editar_catalogo %}
+      {% if tipo == 'asignaturas' %}
+        <a class="boton secundario" href="{% url 'trasladar_valores_catalogo' 'responsabilidad' %}{% querystring %}">Importar responsabilidad</a>
+      {% else %}
+        <a class="boton secundario" href="{% url 'trasladar_valores_catalogo' 'ignoradas' %}{% querystring %}">Incorporar ignoradas de otro curso</a>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+<section class="panel listado" aria-label="{{ subtitulo }}">
+  <form method="get" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-catalogo-docente">
+    <label>Buscar<input type="search" name="q" value="{{ q }}" placeholder="Código o nombre"></label>
+    {% if tipo == 'asignaturas' %}
+      <label>Titulación<select name="titulacion">
+        <option value="">Todas</option>
+        {% for plan in titulaciones %}<option value="{{ plan.codigo }}" {% if titulacion == plan.codigo %}selected{% endif %}>{{ plan.codigo }} · {{ plan.nombre }}</option>{% endfor %}
+      </select></label>
+      <label>Coordinación<select name="coordinacion">
+        <option value="">Todas</option>
+        <option value="si" {% if coordinacion == 'si' %}selected{% endif %}>Coordina el Departamento</option>
+        <option value="no" {% if coordinacion == 'no' %}selected{% endif %}>Sin coordinación del Departamento</option>
+      </select></label>
+    {% endif %}
+    {% if user.administra %}<label>Estado<select name="estado">
+      <option value="activas" {% if estado == 'activas' %}selected{% endif %}>En activo</option>
+      <option value="borradas" {% if estado == 'borradas' %}selected{% endif %}>De baja</option>
+      {% if tipo == 'titulaciones' %}<option value="ignorada" {% if estado == 'ignorada' %}selected{% endif %}>Ignoradas</option>{% endif %}
+      <option value="todas" {% if estado == 'todas' %}selected{% endif %}>Todas</option>
+    </select></label>{% endif %}
+    {% include 'personas/orden.html' %}{% if editar_catalogo %}
+      {% if tipo == 'asignaturas' %}<a class="boton boton-icono accion-filtros" data-accion-filtrada href="{% url 'alta_catalogo_docente' tipo %}{% querystring %}" title="Añadir asignatura" aria-label="Añadir asignatura">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+      {% else %}<a class="boton boton-icono accion-filtros" data-accion-filtrada href="{% url 'alta_catalogo_docente' tipo %}{% querystring %}" title="Añadir titulación" aria-label="Añadir titulación">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>{% endif %}
+    {% endif %}
+    <noscript><button class="boton secundario" type="submit">Aplicar filtros</button></noscript>
+  </form>
+  <div id="resultados-catalogo-docente"><div class="tabla-scroll" tabindex="0" aria-label="Listado del catálogo"><table>
+    <thead><tr><th scope="col">Código</th><th scope="col">Nombre</th>{% if tipo == 'asignaturas' %}<th scope="col">Titulación</th><th scope="col">Curso</th><th scope="col">Tipo</th><th scope="col">Departamento responsable</th><th scope="col">Idiomas</th><th scope="col">Impartición</th><th scope="col">N.º de grupos</th><th scope="col">ECTS</th>{% else %}<th scope="col">Acrónimo</th>{% if editar_catalogo %}<th scope="col">Acciones</th>{% endif %}{% endif %}</tr></thead>
+    <tbody>{% for registro in registros %}<tr data-fila-enlace><td>{{ registro.codigo }}</td><td><a data-destino-fila href="{% url 'editar_catalogo_docente' tipo registro.pk %}{% querystring %}">{{ registro.nombre }}</a>{% if registro.borrada %}<small>De baja</small>{% elif registro.ignorada %}<small>Ignorada</small>{% endif %}{% if registro.pendientes_upm %}<small class="pendiente-upm"><a href="{% url 'autorizaciones_asignatura' registro.pk %}">Autorizaciones pendientes de aprobación UPM</a></small>{% endif %}</td>
+      {% if tipo == 'asignaturas' %}
+        <td>{% include 'personas/dato_catalogo.html' with codigo=registro.titulacion.codigo detalle=registro.titulacion.nombre only %}</td>
+        <td>{{ registro.curso_plan|default:'—' }}</td>
+        <td>{% include 'personas/dato_catalogo.html' with codigo=registro.tipo_asignatura|default:'—' detalle=registro.etiqueta_tipo only %}</td>
+        <td>
+          {% for codigo, nombre in registro.responsables_con_nombre %}
+            {% include 'personas/dato_catalogo.html' with codigo=codigo detalle=nombre only %}{% if codigo == departamento_propio.codigo_departamento %} (propio){% endif %}{% if not forloop.last %}, {% endif %}
+          {% empty %}
+            {% include 'personas/dato_catalogo.html' with codigo="Sin indicar" detalle=registro.detalle_sin_responsable only %}
+          {% endfor %}
+        </td>
+        <td>{{ registro.idiomas|default:'—' }}</td><td>{{ registro.periodos|join:', ' }}</td>
+        <td>{% include 'personas/dato_catalogo.html' with codigo=registro.numero_grupos detalle=registro.detalle_grupos only %}{% if registro.anomalia_grupos %}<small class="pendiente-upm">{{ registro.anomalia_grupos }}</small>{% endif %}</td>
+        <td>
+          {% if registro.reparto_ects %}
+            <span class="reparto-ects">{{ registro.reparto_ects }}</span>
+          {% elif registro.ects != None %}
+            {{ registro.ects|floatformat:"-2" }}
+            {% if registro.responsabilidad == None %}
+              <small>Reparto pendiente</small>
+            {% endif %}
+          {% else %}—{% endif %}
+        </td>
+      {% else %}
+        <td>{{ registro.acronimo }}</td>
+        {% if editar_catalogo %}<td>{% if not registro.borrada %}
+          <form method="post" class="accion-tabla" action="{% url 'editar_catalogo_docente' tipo registro.pk %}{% querystring %}">
+            {% csrf_token %}
+            {% if registro.ignorada %}<button class="boton secundario" name="accion" value="incorporar">Incorporar</button>
+            {% else %}<button class="boton secundario" name="accion" value="ignorar">Ignorar</button>{% endif %}
+          </form>
+        {% endif %}</td>{% endif %}
+      {% endif %}</tr>
+    {% empty %}<tr><td colspan="{% if tipo == 'asignaturas' %}10{% elif editar_catalogo %}4{% else %}3{% endif %}">No hay resultados para este curso y filtro.</td></tr>{% endfor %}</tbody>
+  </table></div><p class="total-listado">{{ registros|length }} resultado{{ registros|length|pluralize }}</p></div>
+</section>
+{% endblock %}

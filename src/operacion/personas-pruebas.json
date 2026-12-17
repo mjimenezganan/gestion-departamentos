@@ -1,0 +1,18 @@
+{
+  "areasConocimiento": {
+    "075": {"nombre": "Ciencia de la Computación e Inteligencia Artificial"}
+  },
+  "cargosPosibles": {
+    "director_departamento": {"nombre": "Dirección", "anexo": "I", "apartado": "G"},
+    "secretario_academico_departamento": {"nombre": "Secretaría", "anexo": "I", "apartado": "H"},
+    "subdirector_departamento": {"nombre": "Subdirector del Departamento", "anexo": "I", "apartado": "H"}
+  },
+  "profesorado": [
+    {"nombreCompleto": "Dirección de Pruebas", "nombre": "Dirección", "apellidos": "de Pruebas", "emailUpm": "direccion.pruebas@upm.es", "codigoArea": "075", "categoria": "TITULAR UNIVERSIDAD", "cargos": ["director_departamento"]},
+    {"nombreCompleto": "Secretaría de Pruebas", "nombre": "Secretaría", "apellidos": "de Pruebas", "emailUpm": "secretaria.pruebas@upm.es", "codigoArea": "075", "categoria": "TITULAR UNIVERSIDAD", "cargos": ["secretario_academico_departamento"]},
+    {"nombreCompleto": "Docente de Pruebas", "nombre": "Docente", "apellidos": "de Pruebas", "emailUpm": "docente.pruebas@upm.es", "codigoArea": "075", "categoria": "TITULAR UNIVERSIDAD", "cargos": ["subdirector_departamento"]}
+  ],
+  "ptgas": [
+    {"nombreCompleto": "PTGAS de Pruebas", "nombre": "PTGAS", "apellidos": "de Pruebas", "emailUpm": "ptgas.pruebas@upm.es", "cargos": []}
+  ]
+}

@@ -1,0 +1,24 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Resolver solicitudes de cambio{% endblock %}
+{% block titulo_herramienta %}<h1>Resolver solicitudes de cambio</h1>{% endblock %}
+{% block contenido %}
+  {% include 'personas/pestanas_tribunales.html' %}
+  {% for tribunal, solicitudes, ultimas in filas %}
+    <section class="panel seccion-academica">
+      <h2>{{ tribunal.ficha_asignatura.nombre|default:tribunal.asignatura }} · {{ tribunal.ficha_asignatura.titulacion.acronimo|default:tribunal.titulacion }}</h2>
+      <p>{{ solicitudes|length }} solicitud{{ solicitudes|length|pluralize:"es" }} pendiente{{ solicitudes|length|pluralize }}. Se muestra la última por puesto.</p>
+      <div class="tabla-scroll"><table>
+        <thead><tr><th scope="col">Puesto</th><th scope="col">Anterior</th><th scope="col">Solicitado</th></tr></thead>
+        <tbody>{% for identificador, detalle in ultimas.values %}
+          <tr><td>{{ detalle.etiqueta }}</td><td>{{ detalle.anterior.nombre }}</td><td>{{ detalle.nuevo.nombre }}</td></tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </section>
+  {% endfor %}
+  <form method="post" class="acciones-en-linea">{% csrf_token %}
+    <input type="hidden" name="confirmacion" value="{{ confirmacion }}">
+    <button class="boton{% if intencion == 'rechazar' %} secundario{% endif %}" type="submit" name="decision" value="aceptar">Aceptar las últimas por puesto</button>
+    <button class="boton peligro" type="submit" name="decision" value="rechazar">Rechazar todas las pendientes</button>
+    <a class="boton secundario" href="{{ volver }}">Cancelar</a>
+  </form>
+{% endblock %}

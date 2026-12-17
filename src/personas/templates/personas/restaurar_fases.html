@@ -1,0 +1,12 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<section class="panel formulario">
+  <h2>Restaurar por defecto</h2>
+  <p>Se restaurarán las cuatro fases originales con sus nombres, descripciones, orden y permisos. Se eliminarán las fases añadidas y los cursos que estén en ellas pasarán a Edición de asignaturas.</p>
+  <form method="post" class="acciones-en-linea">
+    {% csrf_token %}
+    <button class="boton peligro" name="confirmar" value="1">Restaurar por defecto</button>
+    <a class="boton secundario" href="{% url 'configurar_fases' %}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

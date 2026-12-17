@@ -1,0 +1,45 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block titulo_herramienta %}<div><h1>{{ titulo }}</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+<section class="panel listado" aria-label="Asignaturas">
+  <form method="get" action="{% url 'colaboraciones' %}" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-autorizaciones" data-filtros-secundario="solicitudes-pendientes">
+    <label>Buscar<input type="search" name="q" value="{{ q }}" placeholder="Asignatura, titulación o persona"></label>
+    <label>Semestre<select name="semestre">
+      <option value="">Todos</option>
+      <option value="1S"{% if semestre == '1S' %} selected{% endif %}>Primer semestre</option>
+      <option value="2S"{% if semestre == '2S' %} selected{% endif %}>Segundo semestre</option>
+    </select></label>
+    {% if user.administra and form %}
+      <a class="boton boton-icono accion-filtros" data-accion-filtrada data-parametro-alta href="{% querystring alta=1 %}#alta-solicitud" title="Añadir solicitud" aria-label="Añadir solicitud">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+    {% elif puede_anadir and not user.administra %}
+      <a class="boton boton-icono accion-filtros" data-accion-filtrada href="{% url 'nueva_colaboracion' %}{% querystring %}" title="Añadir solicitud" aria-label="Añadir solicitud">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+    {% endif %}
+    <noscript><button class="boton secundario" type="submit">Aplicar filtros</button></noscript>
+  </form>
+  <div id="resultados-autorizaciones">
+    {% if abrir_alta %}
+      <section class="acciones-listado" id="alta-solicitud">
+        <h2>Añadir solicitud</h2>
+        {% include 'personas/formulario_alta_colaboracion.html' with alta_en_listado=True %}
+      </section>
+    {% endif %}
+    <div class="tabla-scroll" tabindex="0" aria-label="Asignaturas y solicitudes"><table>
+      <thead><tr><th scope="col">Asignatura</th><th scope="col">Titulación</th><th scope="col">Impartición</th><th scope="col">Solicitudes</th></tr></thead>
+      <tbody>{% for asignatura in filas %}
+        <tr data-fila-enlace>
+          <td><a data-destino-fila href="{% url 'autorizaciones_asignatura' asignatura.pk %}{% querystring %}">{{ asignatura.nombre }}</a><small>{{ asignatura.codigo }}</small></td>
+          <td>{{ asignatura.titulacion.nombre }}<small>{{ asignatura.titulacion.codigo }}</small></td><td>{{ asignatura.periodos|join:", " }}</td>
+          <td>
+            {% include 'personas/dato_catalogo.html' with codigo=asignatura.solicitudes_visibles|length detalle=asignatura.nombres_solicitantes only %}
+            {% if asignatura.pendientes_departamento %}<small>Pendiente de aprobación por el Departamento · {{ asignatura.pendientes_departamento }}</small>{% endif %}
+            {% if asignatura.pendientes_upm %}<small class="pendiente-upm">Pendiente de aprobación por UPM · {{ asignatura.pendientes_upm }}</small>{% endif %}
+          </td>
+        </tr>
+      {% empty %}<tr><td colspan="4">No hay solicitudes para este curso y filtro.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="total-listado">{{ filas|length }} resultado{{ filas|length|pluralize }}</p>
+  </div>
+</section>
+{% if user.administra and puede_anadir %}{% include 'personas/lotes_autorizaciones.html' %}{% endif %}
+{% endblock %}

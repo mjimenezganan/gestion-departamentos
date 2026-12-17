@@ -1,0 +1,21 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Comisión Asesora de Reclamaciones{% endblock %}
+{% block titulo_herramienta %}<div><h1>Comisión Asesora de Reclamaciones</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_tribunales.html' %}
+<section class="panel" aria-label="Composición de la Comisión">
+  {% if form %}
+    <form method="post" action="{% url 'comision' %}" data-comision>{% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="selectores-comision">
+        {% for campo in form %}<div class="campo">{{ campo.label_tag }}{{ campo }}{{ campo.errors }}</div>{% endfor %}
+      </div>
+      <button class="boton boton-icono" type="submit" title="Guardar Comisión" aria-label="Guardar Comisión">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    </form>
+    <script defer src="{% static 'personas/comision.js' %}"></script>
+  {% else %}
+    <dl>{% for etiqueta, miembro in puestos %}<dt>{{ etiqueta }}</dt><dd>{% if miembro %}{{ miembro.docente }}{% else %}Sin designar{% endif %}</dd>{% endfor %}</dl>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,8 @@
+<nav class="pestanas" aria-label="Administración">
+  {% if user.dirige %}<a href="{% url 'configurar_fases' %}"{% if pestana_admin == 'fases' %} aria-current="page"{% endif %}>Fases</a>{% endif %}
+  <a href="{% url 'gestion_cursos' %}"{% if pestana_admin == 'cursos' %} aria-current="page"{% endif %}>Gestión de cursos</a>
+  <a href="{% url 'valores_formularios' %}"{% if pestana_admin == 'valores' %} aria-current="page"{% endif %}>Valores de formularios</a>
+  <a href="{% url 'configurar_general' %}"{% if pestana_admin == 'general' %} aria-current="page"{% endif %}>General</a>
+  <a href="{% url 'copias' %}"{% if pestana_admin == 'backup' %} aria-current="page"{% endif %}>Backup</a>
+  {% if user.administra %}<a href="{% url 'incidencias' %}"{% if pestana_admin == 'incidencias' %} aria-current="page"{% endif %}>Incidencias</a>{% endif %}
+</nav>

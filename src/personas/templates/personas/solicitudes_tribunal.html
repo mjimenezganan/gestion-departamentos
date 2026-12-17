@@ -1,0 +1,20 @@
+{% for cambio in solicitudes %}
+  <section class="panel seccion-academica">
+    <h3>{% if cambio.revisor or cambio.estado == 'pendiente' %}Solicitud de cambio{% else %}Cambio de designaciones{% endif %}</h3>
+    <p>{% if cambio.revisor or cambio.estado == 'pendiente' %}Solicitada por {% endif %}{{ cambio.autor.get_full_name|default:cambio.autor.get_username }} · {{ cambio.fecha|date:'d/m/Y H:i' }}</p>
+    <div class="tabla-scroll"><table>
+      <thead><tr><th scope="col">Puesto</th><th scope="col">Anterior</th><th scope="col">{% if cambio.revisor or cambio.estado == 'pendiente' %}Solicitado{% else %}Nuevo{% endif %}</th><th scope="col">Estado</th></tr></thead>
+      <tbody>{% for detalle in cambio.cambios.values %}
+        <tr><td>{{ detalle.etiqueta }}</td><td>{{ detalle.anterior.nombre }}</td><td>{{ detalle.nuevo.nombre }}</td><td>{{ detalle.resolucion|default:cambio.get_estado_display }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% if resolver and cambio.estado == 'pendiente' %}
+      <form method="post" action="{% url 'historial_tribunal' tribunal.pk %}{% querystring %}" class="acciones-en-linea">{% csrf_token %}
+        <input type="hidden" name="propuesta" value="{{ cambio.pk }}">
+        {% if desde_edicion %}<input type="hidden" name="origen" value="edicion">{% endif %}
+        <button class="boton secundario" name="accion" value="rechazar">Rechazar solicitud</button>
+      </form>
+    {% endif %}
+    {% if cambio.revisor %}<p>Revisión de {{ cambio.revisor.get_full_name }} · {{ cambio.revisado|date:'d/m/Y H:i' }}</p>{% endif %}
+  </section>
+{% endfor %}

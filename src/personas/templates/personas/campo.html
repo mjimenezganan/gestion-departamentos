@@ -1,0 +1,14 @@
+{% if campo.name == 'cargos_anuales' %}
+    <fieldset class="campo" data-profesorado><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}</fieldset>
+  {% elif campo.name == 'periodos' %}
+    <fieldset class="campo casilla"><legend>{{ campo.label }}</legend>{{ campo }}{{ campo.errors }}</fieldset>
+  {% elif campo.field.widget.input_type == 'checkbox' %}
+    <div class="campo casilla">{{ campo }} {{ campo.label_tag }}
+    {% if campo.help_text %}<p class="ayuda">{{ campo.help_text }}</p>{% endif %}
+    {{ campo.errors }}</div>
+  {% else %}
+    <div class="campo" {% if campo.name == 'categoria' or campo.name == 'area' or campo.name == 'despacho' %}data-profesorado{% endif %}>{{ campo.label_tag }} {{ campo }}
+    {% if campo.name == 'inicio' and previsualizar_curso %}<output class="nombre-curso" for="id_inicio" aria-live="polite" data-nombre-curso>Curso: —</output>{% endif %}
+    {% if campo.help_text %}<p class="ayuda">{{ campo.help_text }}</p>{% endif %}
+    {{ campo.errors }}</div>
+  {% endif %}

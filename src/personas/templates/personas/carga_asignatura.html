@@ -1,0 +1,45 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}{{ asignatura.nombre }}{% endblock %}
+{% block titulo_herramienta %}{% include 'personas/cabecera_horas.html' %}{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' %}
+{% if not asignatura.reporte_docencia_habilitado %}<p class="aviso">El reporte de docencia está deshabilitado para esta asignatura.</p>{% endif %}
+{% if error_guardado %}<p class="aviso aviso-error" role="alert">{{ error_guardado }}</p>{% endif %}
+{% if puede_guardar %}
+<form id="horas-asignatura" method="post">{% csrf_token %}
+  {% if edicion_asignatura %}<input type="hidden" name="edicion" value="{{ edicion_asignatura }}">{% endif %}
+{% endif %}
+{% for bloque in grupos %}
+  {% include 'personas/bloque_carga_grupo.html' %}
+{% empty %}
+  <p>La asignatura carece de grupos de matrícula incluidos en el catálogo.</p>
+{% endfor %}
+{% if puede_guardar %}</form>{% endif %}
+<script defer src="{% static 'personas/carga-docente.js' %}"></script>
+<section class="panel seccion-academica">
+  <h2>Horas repartidas de la asignatura</h2>
+  <div class="reparto-horas">
+    <div>
+      {% if total %}
+        <p>Total {{ total|floatformat:"-2" }} h</p>
+        <ul>{% for etiqueta, porcentaje in porcentajes %}<li>{{ etiqueta }} · {{ porcentaje|floatformat:"-2" }} %</li>{% endfor %}</ul>
+        <div class="tabla-scroll" tabindex="0" aria-label="Reparto por grupo de matrícula"><table>
+          <thead><tr><th scope="col">Grupo de matrícula</th><th scope="col">Docente</th><th scope="col">Modalidad</th><th scope="col">Horas</th></tr></thead>
+          <tbody>{% for matricula, filas in reparto %}{% for docente, horas in filas %}<tr>
+            <td>{{ matricula.codigo }} · {{ matricula.periodo }}</td><td>{{ docente }}</td><td>{{ docente.get_tipo_display }}</td><td>{{ horas|floatformat:"-2" }}</td>
+          </tr>{% endfor %}{% endfor %}</tbody>
+        </table></div>
+      {% endif %}
+    </div>
+    <div class="tabla-scroll" tabindex="0" aria-label="Reparto por departamento"><table class="tabla-reparto-departamentos">
+      <thead><tr><th scope="col">Departamento</th><th scope="col">% de horas declaradas</th><th scope="col">% asignado</th></tr></thead>
+      <tbody>{% for codigo, nombre, declarado, asignado in reparto_departamentos %}<tr>
+        <td>{{ nombre|default:codigo }}{% if codigo and nombre %}<small>{{ codigo }}</small>{% endif %}</td>
+        <td>{% if declarado == None %}—{% else %}{{ declarado|floatformat:"-2" }} %{% endif %}</td>
+        <td>{% if asignado == None %}Sin asignar{% else %}{{ asignado|floatformat:"-2" }} %{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</section>
+{% endblock %}

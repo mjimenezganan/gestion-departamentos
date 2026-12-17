@@ -1,0 +1,14 @@
+[Unit]
+Description=Correo local de Gestión de Docencia
+After=network.target
+
+[Service]
+User=dlsiis-correo
+EnvironmentFile=/etc/dlsiis/correo.env
+StateDirectory=dlsiis-correo
+StateDirectoryMode=0700
+ExecStart=/srv/dlsiis/gestion/.venv/bin/python /srv/dlsiis/gestion/src/correo_local.py --config /etc/dlsiis/correo-smtp.json --datos /var/lib/dlsiis-correo
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,53 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}{{ api.title }}{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{% static 'personas/documentacion-api.css' %}">{% endblock %}
+{% block contenido %}
+<div class="documentacion-api">
+  <header class="api-portada">
+    <div>
+      <h1>{{ api.title }}</h1>
+      <p>{{ api.description }}</p>
+    </div>
+    <a class="boton" href="{% url 'api_openapi' %}">OpenAPI JSON</a>
+  </header>
+  <div class="api-documentacion-columnas">
+    <nav aria-label="Rutas de la API" class="api-indice">
+      {% for grupo in grupos %}<a href="#api-{{ grupo|slugify }}">{{ grupo }}</a>{% endfor %}
+    </nav>
+    <div>
+      {% for grupo, operaciones in grupos.items %}
+      <section id="api-{{ grupo|slugify }}" class="api-grupo">
+        <h2>{{ grupo }}</h2>
+        {% for operacion in operaciones %}
+        <details class="api-operacion" id="{{ operacion.operationId }}">
+          <summary>
+            <strong class="api-metodo">GET</strong>
+            <code>{{ operacion.ruta }}</code>
+            <span>{{ operacion.summary }}</span>
+          </summary>
+          <div class="api-detalle">
+            {% if operacion.description %}<p>{{ operacion.description }}</p>{% endif %}
+            {% if operacion.parametros %}
+            <h3>Parámetros</h3>
+            <dl class="api-parametros">
+              {% for parametro in operacion.parametros %}
+              <dt><code>{{ parametro.name }}</code> <small>{% if parametro.in == "path" %}En la ruta · obligatorio{% else %}En la consulta · opcional{% endif %}</small></dt>
+              <dd>{{ parametro.description }}</dd>
+              {% endfor %}
+            </dl>
+            {% endif %}
+            <h3>Respuestas</h3>
+            {% for codigo, descripcion, ejemplo in operacion.respuestas %}
+              <p><strong class="api-estado{% if codigo == '200' %} api-estado-correcto{% endif %}">{{ codigo }}</strong> {{ descripcion }}</p>
+              {% if ejemplo %}<pre tabindex="0"><code>{{ ejemplo }}</code></pre>{% endif %}
+            {% endfor %}
+          </div>
+        </details>
+        {% endfor %}
+      </section>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+<tr{% if fila.DELETE.value %} hidden{% endif %}>
+  <td><label class="solo-lectura-visual" for="{{ fila.docente.id_for_label }}">Docente</label>{{ fila.docente }}{{ fila.docente.errors }}{{ fila.non_field_errors }}</td>
+  <td>{{ fila.horas_0 }}{{ fila.horas_0.errors }}</td>
+  <td data-columna-subgrupo><div class="entradas-subgrupo">
+    {% for indice, horas in fila.horas_por_subgrupo %}
+      <div data-entrada-subgrupo="{{ indice }}">
+        <label for="{{ horas.id_for_label }}">Subgrupo {{ indice }}</label>{{ horas }}{{ horas.errors }}
+      </div>
+    {% endfor %}
+  </div></td>
+  <td><span hidden>{{ fila.DELETE }}</span><button class="boton boton-icono" type="button" data-quitar-horas title="Quitar docente" aria-label="Quitar docente">{% include 'personas/icono_accion.html' with icono='quitar' only %}</button></td>
+</tr>

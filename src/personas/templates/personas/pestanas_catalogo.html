@@ -1,0 +1,4 @@
+<nav class="pestanas" aria-label="Catálogo del curso">
+  <a href="{% url 'catalogo_docente' %}{% if tipo == 'asignaturas' %}{% querystring %}{% endif %}"{% if tipo == 'asignaturas' %} aria-current="page"{% endif %}>Asignaturas</a>
+  <a href="{% url 'catalogo_docente_tipo' 'titulaciones' %}{% if tipo == 'titulaciones' %}{% querystring %}{% endif %}"{% if tipo == 'titulaciones' %} aria-current="page"{% endif %}>Titulaciones</a>
+</nav>

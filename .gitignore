@@ -1,0 +1,10 @@
+/private/
+/datos-privados/
+/backup
+/.venv/
+/.env
+/gestion.env
+/staticfiles/
+.DS_Store
+__pycache__/
+*.py[cod]

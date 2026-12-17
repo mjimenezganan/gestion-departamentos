@@ -1,0 +1,21 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Acceso institucional{% endblock %}
+{% block contenido %}
+<section class="entrada">
+  <div class="presentacion">
+    <h1>Gestión de<br>docencia</h1>
+    <p>Acceso para el profesorado y el personal del Departamento.</p>
+  </div>
+  <div class="panel acceso">
+    <h2>Acceso institucional</h2>
+    {% if enviado %}
+      <p class="aviso" role="status">Si la cuenta está habilitada, recibirás un enlace de un solo uso. Caduca en 30 minutos.</p>
+      <a href="{% url 'acceso' %}">Volver a solicitar un enlace</a>
+    {% else %}
+      <p>Te enviaremos un enlace a tu correo de la UPM.</p>
+      <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton" type="submit">Enviar enlace de acceso</button></form>
+    {% endif %}
+    <p class="pie-panel"><a href="{% url 'acceso_local' %}">Acceso administrativo con contraseña</a></p>
+  </div>
+</section>
+{% endblock %}

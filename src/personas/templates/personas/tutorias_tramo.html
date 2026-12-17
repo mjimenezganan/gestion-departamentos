@@ -1,0 +1,6 @@
+<tr data-tramo>
+  <td><label class="solo-lectura-visual" for="{{ form.dia.id_for_label }}">Día de la tutoría</label>{{ form.dia }}{{ form.dia.errors }}</td>
+  <td><label class="solo-lectura-visual" for="{{ form.inicio.id_for_label }}">Hora de inicio</label>{{ form.inicio }}{{ form.inicio.errors }}</td>
+  <td><label class="solo-lectura-visual" for="{{ form.fin.id_for_label }}">Hora de fin</label>{{ form.fin }}{{ form.fin.errors }}</td>
+  <td><div hidden>{{ form.DELETE }}</div><button type="button" class="boton secundario boton-icono" data-quitar-tutoria title="Quitar tramo" aria-label="Quitar tramo">{% include 'personas/icono_accion.html' with icono='quitar' only %}</button>{{ form.non_field_errors }}</td>
+</tr>

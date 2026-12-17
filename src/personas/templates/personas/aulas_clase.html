@@ -1,0 +1,86 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Aulas y fusiones de grupos{% endblock %}
+{% block titulo_herramienta %}<div><h1>Carga docente</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_carga.html' with pestana_carga='aulas' %}
+<section class="panel listado seccion-academica" aria-label="Clases y aulas">
+  {% if puede_agrupar %}
+    <p class="ayuda-aulas">Selecciona los grupos que compartirán aula. Elige cuándo empiezan a compartirla y pulsa <strong>Unir</strong>.</p>
+  {% endif %}
+  {% if asignatura %}
+    <div class="acciones-en-linea acciones-listado"><p>Asignaturas que coordina la misma persona que <strong>{{ asignatura.nombre }}</strong></p><a class="boton boton-icono" href="{{ ruta }}" title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</a></div>
+  {% elif es_administracion %}
+    <form method="get" action="{{ ruta }}" class="filtros filtros-catalogo filtros-en-fila" id="filtros-aulas" data-filtros="clases-del-curso">
+      <label>Profesor<input type="search" name="profesor" value="{{ profesor }}"></label>
+      <label>Asignatura<input type="search" name="q" value="{{ q }}"></label>
+      <label>Titulación<select name="titulacion">
+        <option value="">Todas</option>
+        {% for codigo, nombre in planes %}<option value="{{ codigo }}"{% if titulacion == codigo %} selected{% endif %}>{{ codigo }} · {{ nombre }}</option>{% endfor %}
+      </select></label>
+      <noscript><button class="boton">Filtrar</button></noscript>
+    </form>
+  {% endif %}
+  <div id="clases-del-curso">
+    {% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="{{ volver }}" data-seleccion-clases{% if es_administracion %} data-coordinacion{% endif %}>{% csrf_token %}
+      <div class="acciones-en-linea acciones-listado" data-seleccion-activa hidden>
+        <p role="status">{% if es_administracion %}Clases de la misma coordinación. {% endif %}Las clases de periodos incompatibles aparecen en gris.</p>
+        <button type="button" class="boton boton-icono" data-limpiar-seleccion title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</button>
+      </div>
+      <div class="tabla-scroll" tabindex="0" aria-label="Aulas por grupo de clase">
+        <table class="tabla-aulas">
+          <colgroup><col class="col-seleccion"><col><col class="col-titulacion"><col class="col-periodo"><col class="col-inicio-fusion"><col class="col-aula"></colgroup>
+          <thead><tr><th scope="col">Selección</th><th scope="col">Grupo de clase</th><th scope="col">Titulación</th><th scope="col">Periodo</th><th scope="col">Inicio de la fusión</th><th scope="col">Aula</th></tr></thead>
+          {% for fila, grupo, visible, form, editar in tabla %}
+            <tbody data-fila-clase data-coordinador="{{ fila.coordinador.pk }}" data-periodo="{{ fila.periodo }}"{% if not visible %} hidden data-oculta-por-filtros{% endif %}>
+              {% if grupo %}
+                <tr data-cabecera-agrupacion>
+                  <td>{% if form and not grupo.fusion %}
+                    <input type="checkbox" name="clases" value="{{ fila.clave }}" aria-label="Seleccionar {{ grupo.nombre }} · {{ fila.periodo }}"{% if fila.clave in seleccionadas %} checked{% endif %}>
+                  {% endif %}</td>
+                  <th scope="row">
+                    {% if form %}<button type="button" class="nombre-grupo nombre-agrupacion" data-editar-fusion aria-controls="edicion-fusion-{{ fila.clase.pk }}" aria-expanded="{{ editar|yesno:'true,false' }}" title="{{ grupo.nombre }} · Editar fusión">{{ grupo.nombre }}</button>
+                    {% else %}<span class="nombre-grupo" title="{{ grupo.nombre }}">{{ grupo.nombre }}</span>{% endif %}
+                  </th>
+                  <td></td><td>{{ fila.periodo }}</td>
+                  <td>{% if grupo.fusion %}Semana {{ grupo.semana }}{% else %}Desde el inicio{% endif %}</td>
+                  <td><div class="acciones-aula aula-comun">
+                    {% if grupo.editable %}
+                      <input type="text" name="aula-comun-{{ fila.clave }}" maxlength="100" value="{{ grupo.aula }}" aria-label="Aula común de {{ grupo.nombre }}">
+                      <button class="boton boton-icono" name="guardar_aula_comun" value="{{ fila.clave }}" title="Guardar aula común" aria-label="Guardar aula común">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+                    {% else %}<span class="nombre-grupo">{{ grupo.aula|default:"—" }}</span>{% endif %}
+                    {% if grupo.desagrupable %}<button class="boton boton-icono" name="deshacer" value="{{ fila.clave }}" title="Deshacer {% if grupo.fusion %}fusión{% else %}unión{% endif %}" aria-label="Deshacer {% if grupo.fusion %}fusión{% else %}unión{% endif %}">{% include 'personas/icono_accion.html' with icono='deshacer' only %}</button>{% endif %}
+                  </div></td>
+                </tr>
+                {% if form %}
+                  <tr id="edicion-fusion-{{ fila.clase.pk }}" class="edicion-fusion" data-panel-edicion{% if not editar %} hidden{% endif %}>
+                    <td></td><td colspan="5">{% include 'personas/horario_agrupacion.html' %}</td>
+                  </tr>
+                {% endif %}
+                {% if grupo.fusion %}
+                  {% for miembro in grupo.miembros %}
+                    {% include 'personas/aula_clase_fila.html' with fila=miembro integrante=True %}
+                    {% if miembro.unida %}{% for m in miembro.matriculas %}{% include 'personas/matricula_agrupada.html' with coordinador=miembro.coordinador nivel_doble=True %}{% endfor %}{% endif %}
+                  {% endfor %}
+                {% else %}
+                  {% for m in fila.matriculas %}{% include 'personas/matricula_agrupada.html' with coordinador=fila.coordinador %}{% endfor %}
+                {% endif %}
+              {% else %}
+                {% include 'personas/aula_clase_fila.html' %}
+              {% endif %}
+            </tbody>
+          {% endfor %}
+          {% if not hay_visibles %}
+            <tbody><tr><td colspan="6">No hay clases que coincidan con la selección.</td></tr></tbody>
+          {% endif %}
+        </table>
+      </div>
+      {% if puede_agrupar %}
+        <div class="acciones-listado" data-nueva-agrupacion>{% include 'personas/horario_agrupacion.html' with form=form_fusion fila=None %}</div>
+      {% endif %}
+    </form>
+  </div>
+</section>
+<script defer src="{% static 'personas/seleccion-clases.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,51 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block titulo_herramienta %}
+<h1>{% if registro %}{{ registro.nombre }}{% elif tipo == 'asignaturas' %}Nueva asignatura{% else %}Nueva titulación{% endif %}</h1>
+{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_catalogo.html' %}
+<section class="panel formulario{% if filas_campos %} formulario-asignatura{% endif %}">
+  <form method="post">
+    {% csrf_token %}
+    {% if filas_campos %}
+      {% if form.non_field_errors %}<div class="errores" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for campo in form.hidden_fields %}{{ campo }}{% endfor %}
+      {% for estilo, campos in filas_campos %}
+        <div class="fila-asignatura {{ estilo }}">{% for campo in campos %}{% include 'personas/campo.html' %}{% endfor %}</div>
+      {% endfor %}
+    {% else %}
+      {% include 'personas/campos.html' %}
+    {% endif %}
+    {% if responsabilidades_externas %}
+      <section>
+        <h2>Responsabilidad de otros departamentos (%)</h2>
+        <p class="ayuda">Los departamentos participantes que añadas aparecerán aquí al guardar la ficha.</p>
+        <div class="fila-asignatura">{% for campo in responsabilidades_externas %}{% include 'personas/campo.html' %}{% endfor %}</div>
+      </section>
+    {% endif %}
+    {% if grupos %}
+      <script defer src="{% static 'personas/grupos-matricula.js' %}"></script>
+      <section class="grupos-matricula" data-grupos aria-label="Grupos de matrícula">
+        <h2>Grupos de matrícula</h2>
+        <p class="ayuda">Los grupos excluidos siguen visibles en la ficha. El listado cuenta los demás.</p>
+        {{ grupos.management_form }}{{ grupos.non_form_errors }}
+        <div class="tabla-scroll" tabindex="0" aria-label="Grupos de matrícula">
+          <table>
+            <thead><tr><th scope="col">Impartición</th><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Idioma</th><th scope="col">Excluir del cómputo</th><th scope="col">Acciones</th></tr></thead>
+            <tbody data-filas-grupos>{% for grupo in grupos %}{% include 'personas/grupo_matricula.html' %}{% endfor %}</tbody>
+          </table>
+        </div>
+        <template data-grupo-plantilla>{% include 'personas/grupo_matricula.html' with grupo=grupos.empty_form %}</template>
+        <button class="boton secundario boton-icono" type="button" data-anadir-grupo title="Añadir grupo" aria-label="Añadir grupo">{% include 'personas/icono_accion.html' with icono='anadir' only %}</button>
+      </section>
+    {% endif %}
+    <button class="boton boton-icono" type="submit" title="Guardar" aria-label="Guardar">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+  </form>
+  {% if registro %}<form method="post" class="acciones">{% csrf_token %}
+    {% if registro.borrada %}<button class="boton secundario" name="accion" value="restaurar">Restaurar {% if tipo == 'asignaturas' %}asignatura{% else %}titulación{% endif %}</button>
+    {% else %}<button class="boton secundario" name="accion" value="borrar">Dar de baja {% if tipo == 'asignaturas' %}asignatura{% else %}titulación{% endif %}</button>{% endif %}
+  </form>{% endif %}
+</section>
+{% endblock %}

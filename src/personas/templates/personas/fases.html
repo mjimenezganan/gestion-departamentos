@@ -1,0 +1,45 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<div class="titulo-seccion">
+  <p>El orden y los permisos se aplican a todos los cursos.</p>
+  <a class="boton secundario" href="{% url 'restaurar_fases' %}">Restaurar por defecto</a>
+</div>
+<div class="columnas-academicas columnas-fases">
+  <section class="panel"><h2>Orden de las fases</h2><ol class="enlaces-herramienta">{% for item in fases %}<li><a href="{% url 'editar_fase' item.pk %}" {% if item == fase %}aria-current="page"{% endif %}{% if item.descripcion %} data-detalle-fase="{{ item.descripcion }}" title="{{ item.descripcion }}"{% endif %}>{{ item.orden }} · {{ item.nombre }}</a></li>{% endfor %}</ol><p><a class="boton secundario boton-icono" href="{% url 'nueva_fase' %}" title="Añadir fase" aria-label="Añadir fase">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a></p></section>
+  <section class="panel"><h2>{% if fase %}{{ fase.nombre }}{% else %}Añadir fase{% endif %}</h2>
+    <form method="post">
+      {% csrf_token %}{{ form.non_field_errors }}
+      <div class="campo">{{ form.nombre.label_tag }} {{ form.nombre }} {{ form.nombre.errors }}</div>
+      <div class="campo">{{ form.orden.label_tag }} {{ form.orden }} {{ form.orden.errors }}</div>
+      <div class="campo">{{ form.descripcion.label_tag }} {{ form.descripcion }} {{ form.descripcion.errors }}</div>
+      <div class="tabla-scroll permisos-fase" tabindex="0" role="region" aria-label="Permisos por colectivo">
+        <table>
+          <thead><tr><th scope="col">Acción</th><th scope="col">Profesorado</th><th scope="col">Administración</th></tr></thead>
+          {% for herramienta, permisos in form.permisos %}<tbody>
+            <tr class="grupo-permisos"><th scope="rowgroup" colspan="3">{{ herramienta }}</th></tr>
+            {% for accion, detalle, docente, admin in permisos %}
+            <tr>
+              <th scope="row">{{ accion }}{% if detalle %}<small>{{ detalle }}</small>{% endif %}</th>
+              <td>{% include 'personas/casilla_permiso.html' with casilla=docente %}</td>
+              <td>{% include 'personas/casilla_permiso.html' with casilla=admin %}</td>
+            </tr>
+            {% endfor %}</tbody>{% endfor %}
+        </table>
+      </div>
+      <fieldset class="seccion-academica">
+        <legend>Publicación en la API</legend>
+        <label class="acciones-en-linea">{{ form.publicar_api }} {{ form.publicar_api.label }}</label>
+        <p class="ayuda">Publica el profesorado, las tutorías, las asignaturas, las titulaciones y la docencia de todos los cursos en esta fase. Por defecto está marcado en Carga docente y Sólo lectura. Si no se indica el curso, la API consulta el más reciente con este permiso.</p>
+        <p class="acciones-en-linea">
+          <a href="{% url 'api_documentacion' %}">Documentación de la API</a>
+          <a href="{% url 'api_base' %}">Endpoint base</a>
+        </p>
+      </fieldset>
+      <button class="boton boton-icono" type="submit" title="Guardar fase" aria-label="Guardar fase">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    </form>
+  </section>
+</div>
+<section class="panel seccion-academica"><h2>Delegar cambios de fase al PTGAS</h2>
+  {% for persona in ptgas %}<form method="post" action="{% url 'delegar_fases' persona.pk %}" class="acciones-en-linea">{% csrf_token %}<label><input type="checkbox" name="delegar" value="1" {% if persona.ptgas_gestiona_fases %}checked{% endif %}> {{ persona.get_full_name }}</label><button class="boton secundario boton-icono" type="submit" title="Guardar" aria-label="Guardar">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>{% empty %}<p>No hay personal del PTGAS autorizado.</p>{% endfor %}
+</section>
+{% endblock %}

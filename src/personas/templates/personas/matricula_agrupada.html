@@ -1,0 +1,9 @@
+<tr class="matricula-unida{% if nivel_doble %} matricula-anidada{% endif %}">
+  <td></td>
+  <td>
+    {% if es_administracion and not asignatura and coordinador %}
+      <a class="nombre-grupo" href="{{ ruta }}?asignatura={{ m.asignatura_id }}" title="{{ m.asignatura.nombre }} · Grupo {{ m.codigo }}">{{ m.asignatura.nombre }} · Grupo {{ m.codigo }}</a>
+    {% else %}<span class="nombre-grupo" title="{{ m.asignatura.nombre }} · Grupo {{ m.codigo }}">{{ m.asignatura.nombre }} · Grupo {{ m.codigo }}</span>{% endif %}
+  </td>
+  <td>{{ m.asignatura.titulacion.codigo }}</td><td>{{ m.periodo }}</td><td></td><td></td>
+</tr>

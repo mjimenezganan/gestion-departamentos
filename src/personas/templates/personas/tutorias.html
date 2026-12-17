@@ -1,0 +1,59 @@
+{% extends 'personas/base.html' %}
+{% load static %}
+{% block titulo %}Horarios de tutorías{% endblock %}
+{% block titulo_herramienta %}<div><h1>Horarios de tutorías</h1><p>{{ profesor.get_full_name }} · {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% if user.administra %}<a class="atras" href="{% url 'tutorias' %}">← Todos los horarios</a>{% endif %}
+{% if formset %}
+  <script defer src="{% static 'personas/tutorias.js' %}"></script>
+  {% if form_importacion %}
+  <section class="panel seccion-academica">
+    <h2>Importar horario de otro curso</h2>
+    <form method="post">
+      {% csrf_token %}
+      {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+      <input type="hidden" name="version" value="{{ version }}">
+      {% include 'personas/campos.html' with form=form_importacion %}
+      <button class="boton secundario" type="submit" name="accion" value="importar_tutorias">Cargar horario en el formulario</button>
+    </form>
+  </section>
+  {% endif %}
+  <form method="post" data-horario data-objetivo="{{ objetivo }}" data-administracion="{{ user.administra|yesno:'si,no' }}">
+    {% csrf_token %}
+    {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
+    <input type="hidden" name="version" value="{{ version }}">
+    {{ formset.management_form }}
+    {{ formset.non_form_errors }}
+    <div class="columnas-academicas columnas-tutorias">
+      <section class="panel listado" aria-label="Horario semanal">
+        <div class="tabla-scroll" tabindex="0"><table>
+          <thead><tr><th scope="col">Día</th><th scope="col">Inicio</th><th scope="col">Fin</th><th scope="col">Acciones</th></tr></thead>
+          <tbody data-tramos>{% for form in formset %}{% include 'personas/tutorias_tramo.html' %}{% endfor %}</tbody>
+        </table></div>
+        <p class="total-listado" data-horario-vacio>Sin tutorías en este horario.</p>
+        <template data-nuevo-tramo>{% include 'personas/tutorias_tramo.html' with form=formset.empty_form %}</template>
+      </section>
+      <section class="panel">
+        <h2>Añadir tutoría</h2>
+        <p>Indica el día y las horas de inicio y fin de la tutoría presencial.</p>
+        <button class="boton secundario boton-icono" type="button" data-anadir-tutoria title="Añadir tramo" aria-label="Añadir tramo">{% include 'personas/icono_accion.html' with icono='anadir' only %}</button>
+      </section>
+    </div>
+    <section class="resumen-tutorias" aria-label="Resumen del horario">
+      <div>
+        <p><strong>Horas semanales previstas</strong> {{ profesor.horas_tutorias }} h · <strong>Total del horario</strong> <output data-total-tutorias>{{ total }}</output></p>
+        <p class="ayuda" data-aviso-tutorias aria-live="polite">{% if not horario_completo %}{% if user.administra %}El horario difiere de las horas previstas. Puedes guardarlo igualmente.{% else %}Completa las horas previstas para guardar el horario.{% endif %}{% endif %}</p>
+      </div>
+      <button class="boton boton-icono" type="submit" {% if not user.administra and not horario_completo %}disabled{% endif %} data-guardar-tutorias title="Guardar horario" aria-label="Guardar horario">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    </section>
+  </form>
+{% else %}
+  <p><strong>Horas semanales previstas</strong> {{ profesor.horas_tutorias }} h · <strong>Total del horario</strong> {{ total }}</p>
+  {% if user.administra and not horario_completo %}<p class="aviso">El horario difiere de las horas previstas.</p>{% endif %}
+  <section class="panel listado" aria-label="Horario semanal"><div class="tabla-scroll tabla-corta" tabindex="0"><table>
+    <thead><tr><th scope="col">Día</th><th scope="col">Horario</th></tr></thead>
+    <tbody>{% for tutor in tutorias %}<tr><td>{{ tutor.get_dia_display }}</td><td>{{ tutor.inicio|time:'H:i' }}–{{ tutor.fin|time:'H:i' }}</td></tr>
+    {% empty %}<tr><td colspan="2">Sin tutorías en este horario.</td></tr>{% endfor %}</tbody>
+  </table></div></section>
+{% endif %}
+{% endblock %}

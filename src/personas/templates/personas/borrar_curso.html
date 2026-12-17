@@ -1,0 +1,18 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<section class="panel formulario">
+  <h2>Borrar curso {{ curso }}</h2>
+  <div class="aviso aviso-error" id="aviso-borrado">
+    <p><strong>El borrado es definitivo.</strong> Se eliminarán las titulaciones, asignaturas y grupos, las tutorías, los cargos del curso, los tribunales y sus propuestas, la Comisión Asesora de Reclamaciones, los docentes externos, las colaboraciones, las venias y los demás datos del curso {{ curso }}.</p>
+    <p>Puedes guardar una copia del curso en <a href="{% url 'copias' %}">Administración → Backup</a> antes de borrarlo.</p>
+  </div>
+  <form method="post" aria-describedby="aviso-borrado">
+    {% csrf_token %}
+    {% include 'personas/campos.html' %}
+    <div class="acciones-en-linea">
+      <button class="boton peligro" type="submit">Borrar curso</button>
+      <a class="boton secundario" href="{% url 'gestion_cursos' %}{% querystring %}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

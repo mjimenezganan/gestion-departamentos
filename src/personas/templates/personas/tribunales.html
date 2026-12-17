@@ -1,0 +1,57 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Coordinadores y Tribunales{% endblock %}
+{% block titulo_herramienta %}
+  <div><h1>Coordinadores y Tribunales</h1><p>Curso {{ curso_actual }}</p></div>
+  <div class="acciones-en-linea">
+    {% if puede_copiar %}<a class="boton" href="{% url 'copiar_tribunales' %}{% querystring %}">Importar tribunales de otro curso</a>{% endif %}
+    <a class="boton secundario" href="{% url 'exportar_tribunales' %}">Descargar Excel</a>
+  </div>
+{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_tribunales.html' %}
+<section class="panel listado" aria-label="Tribunales por asignatura">
+  <form method="get" class="filtros filtros-catalogo" data-filtros="resultados-tribunales">
+    <label>Titulación<select name="titulacion"><option value="">Todas</option>
+      {% for codigo, nombre in titulaciones %}<option value="{{ codigo }}"{% if codigo == titulacion %} selected{% endif %}>{{ codigo }} · {{ nombre }}</option>{% endfor %}
+    </select></label>
+    <label>Asignatura<input type="search" name="asignatura" value="{{ asignatura }}" placeholder="Título"></label>
+    <label>Profesorado<input type="search" name="profesor" value="{{ profesor }}" placeholder="Nombre o apellidos"></label>
+    <label>Estado<select name="estado">
+      <option value="">Todos</option>
+      <option value="sin_coordinador"{% if estado == 'sin_coordinador' %} selected{% endif %}>Sin coordinador</option>
+      <option value="incompletos"{% if estado == 'incompletos' %} selected{% endif %}>Tribunales incompletos</option>
+      <option value="solicitudes"{% if estado == 'solicitudes' %} selected{% endif %}>Con solicitudes pendientes</option>
+    </select></label>
+    {% include 'personas/orden.html' with un_criterio=True %}<noscript><button class="boton secundario" type="submit">Aplicar filtros</button></noscript>
+  </form>
+  <div id="resultados-tribunales">
+  {% if aceptar_en_bloque %}
+    <form method="post" action="{% url 'aceptar_cambios_tribunales' %}{% querystring %}">
+      {% csrf_token %}
+      <div class="acciones-en-linea acciones-listado">
+        <button class="boton secundario" type="submit" name="intencion" value="aceptar">Aceptar solicitudes seleccionadas</button>
+        <button class="boton secundario" type="submit" name="intencion" value="rechazar">Rechazar solicitudes seleccionadas</button>
+      </div>
+  {% endif %}
+  <div class="tabla-scroll" tabindex="0" aria-label="Designaciones por asignatura"><table class="tabla-tribunales">
+    <thead><tr>{% if aceptar_en_bloque %}<th scope="col">Seleccionar</th>{% endif %}<th scope="col">Asignatura</th><th scope="col">Coordinador/Presidente</th><th scope="col">Secretario</th><th scope="col">Vocal</th><th scope="col">Suplente</th></tr></thead>
+    <tbody>{% for tribunal, editable, puestos, nueva, con_cambios in tribunales %}<tr data-fila-enlace>
+      {% firstof tribunal.ficha_asignatura.nombre tribunal.asignatura as nombre %}
+      {% if aceptar_en_bloque %}<td>{% if tribunal.propuesta_pendiente %}<input type="checkbox" name="tribunales" value="{{ tribunal.pk }}" aria-label="Seleccionar {{ nombre }} ({{ tribunal.plan_listado }})">{% endif %}</td>{% endif %}
+      <td{% if con_cambios %} class="cambio-interanual"{% endif %}>
+        {% if editable %}<a data-destino-fila href="{% url 'editar_tribunal' tribunal.pk %}{% querystring %}">{{ nombre }}</a>
+        {% elif tribunal.pk %}<a data-destino-fila href="{% url 'historial_tribunal' tribunal.pk %}{% querystring %}">{{ nombre }}</a>
+        {% else %}<a data-destino-fila href="{% url 'designar_tribunal' tribunal.ficha_asignatura_id %}{% querystring %}">{{ nombre }}</a>{% endif %}
+        <small>{{ tribunal.ficha_asignatura.codigo|default:tribunal.codigo }} · {{ tribunal.ficha_asignatura.titulacion.acronimo|default:tribunal.titulacion }}</small>
+        {% if con_cambios %}<small class="marca-cambio">Cambios{% if nueva %} · Asignatura nueva{% endif %}</small>{% endif %}
+        {% if tribunal.propuesta_pendiente %}<small><a href="{% url 'historial_tribunal' tribunal.pk %}{% querystring %}">Solicitudes pendientes</a></small>{% endif %}
+      </td>
+      {% for puesto in puestos %}<td{% if puesto.cambiado %} class="cambio-interanual"{% endif %}>
+        {{ puesto.actual|default:'—' }}{% if puesto.solicitud %}<small class="solicitud-tribunal"><strong>Solicitud</strong> {{ puesto.solicitud.anterior.nombre }} → {{ puesto.solicitud.nuevo.nombre }}</small>{% endif %}
+      </td>{% endfor %}
+    </tr>{% empty %}<tr><td colspan="{% if aceptar_en_bloque %}6{% else %}5{% endif %}">No hay asignaturas que coincidan con el listado o los filtros.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if aceptar_en_bloque %}</form>{% endif %}
+  </div>
+</section>
+{% endblock %}

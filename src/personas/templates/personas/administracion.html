@@ -1,0 +1,11 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+<section class="panel seccion-academica">
+  <div class="titulo-seccion"><a class="boton boton-icono" href="{% url 'nuevo_curso' %}{% querystring %}" title="Crear curso" aria-label="Crear curso">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a></div>
+  <form method="get" class="filtros-orden" data-filtros="resultados-cursos">{% include 'personas/orden.html' %}<noscript><button class="boton secundario" type="submit">Aplicar orden</button></noscript></form>
+  <div id="resultados-cursos" class="tabla-scroll" tabindex="0" aria-label="Cursos y permisos"><table>
+    <thead><tr><th scope="col">Curso</th><th scope="col">Fase</th><th scope="col">Acciones</th></tr></thead>
+    <tbody>{% for curso in cursos %}<tr><td>{{ curso }}</td><td>{{ curso.fase }}</td><td><a href="{% url 'borrar_curso' curso.pk %}{% querystring %}" aria-label="Borrar curso {{ curso }}">Borrar curso</a></td></tr>{% empty %}<tr><td colspan="3">No hay cursos académicos.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

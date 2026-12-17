@@ -1,0 +1,37 @@
+{% extends 'personas/administracion_base.html' %}
+{% block contenido_admin %}
+{% if incidencia %}
+  <article class="panel">
+    <div class="titulo-seccion">
+      <div>
+        <h2>{{ incidencia.titulo }}</h2>
+        <p>{{ incidencia.autor_nombre }} · {{ incidencia.fecha|date:"d/m/Y H:i" }}</p>
+      </div>
+      <div class="acciones-en-linea">
+        <a class="boton secundario" href="{% url 'incidencias' %}">Volver a incidencias</a>
+        <a class="boton peligro" href="{% url 'borrar_incidencia' incidencia.pk %}">Borrar incidencia</a>
+      </div>
+    </div>
+    <p class="texto-incidencia">{{ incidencia.texto }}</p>
+  </article>
+{% else %}
+  <section class="panel listado" aria-label="Buzón de incidencias">
+    <div class="tabla-scroll" tabindex="0" aria-label="Incidencias">
+      <table>
+        <thead><tr><th scope="col">Título</th><th scope="col">Remitente</th><th scope="col">Fecha</th></tr></thead>
+        <tbody>
+          {% for item in incidencias %}
+            <tr data-fila-enlace>
+              <td><a data-destino-fila href="{% url 'incidencia' item.pk %}">{{ item.titulo }}</a></td>
+              <td>{{ item.autor_nombre }}</td>
+              <td>{{ item.fecha|date:"d/m/Y H:i" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3">No hay incidencias en el buzón.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

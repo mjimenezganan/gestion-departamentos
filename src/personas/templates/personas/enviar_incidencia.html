@@ -1,0 +1,15 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Enviar incidencia{% endblock %}
+{% block titulo_herramienta %}<h1>Enviar incidencia</h1>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <form method="post">
+    {% csrf_token %}
+    {% include 'personas/campos.html' %}
+    <div class="acciones-en-linea">
+      <button class="boton" type="submit">Enviar incidencia</button>
+      <a class="boton secundario" href="{% url 'inicio' %}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

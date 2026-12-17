@@ -1,0 +1,5 @@
+{% if detalle %}
+  <button class="dato-catalogo" type="button" data-detalle-catalogo="{{ detalle }}" aria-label="{{ codigo }}. {{ detalle }}" title="{{ detalle }}">{{ codigo }}</button>
+{% else %}
+  {{ codigo }}
+{% endif %}

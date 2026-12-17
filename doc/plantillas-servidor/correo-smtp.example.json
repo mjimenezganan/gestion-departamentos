@@ -1,0 +1,15 @@
+{
+  "envioHabilitado": false,
+  "smtp": {
+    "servidor": "smtp.ejemplo.invalid",
+    "puerto": 587,
+    "tls": "starttls",
+    "verificarCertificado": true,
+    "remitente": "gestion@ejemplo.invalid",
+    "usuario": "gestion@ejemplo.invalid",
+    "contrasena": "REEMPLAZAR_CREDENCIAL_SMTP"
+  },
+  "destinatariosPermitidos": ["REEMPLAZAR_CORREO_ACTIVO@upm.es"],
+  "maximoPorHora": 50,
+  "maximoPorDestinatarioPorHora": 4
+}

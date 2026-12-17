@@ -1,0 +1,12 @@
+<div class="controles-fusion acciones-en-linea" data-horario-agrupacion>
+  <label>{{ form.inicio }} {{ form.inicio.label }}</label>
+  <label class="semana-fusion" data-control-semana{% if form.inicio.value %} hidden{% endif %}>
+    {{ form.semana.label }} {{ form.semana }}
+    <output data-valor-semana for="{{ form.semana.id_for_label }}">{{ form.semana.value|default_if_none:"2" }}</output>
+  </label>
+  {% if fila %}
+    <button class="boton boton-icono" name="editar_agrupacion" value="{{ fila.clave }}" title="Guardar fusión" aria-label="Guardar fusión">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+  {% else %}
+    <button type="submit" class="boton" name="accion" value="agrupar">Unir</button>
+  {% endif %}
+</div>

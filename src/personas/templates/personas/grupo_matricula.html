@@ -1,0 +1,8 @@
+<tr>
+  <td><label class="solo-lectura-visual" for="{{ grupo.periodo.id_for_label }}">Impartición</label>{{ grupo.periodo }}{{ grupo.periodo.errors }}</td>
+  <td><label class="solo-lectura-visual" for="{{ grupo.codigo_grupo.id_for_label }}">Código de grupo</label>{{ grupo.codigo_grupo }}{{ grupo.codigo_grupo.errors }}</td>
+  <td><label class="solo-lectura-visual" for="{{ grupo.nombre_grupo.id_for_label }}">Nombre de grupo</label>{{ grupo.nombre_grupo }}{{ grupo.nombre_grupo.errors }}</td>
+  <td><label class="solo-lectura-visual" for="{{ grupo.idioma.id_for_label }}">Idioma</label>{{ grupo.idioma }}{{ grupo.idioma.errors }}</td>
+  <td><label class="solo-lectura-visual" for="{{ grupo.excluido.id_for_label }}">Excluir del cómputo</label>{{ grupo.excluido }}{{ grupo.excluido.errors }}</td>
+  <td><div hidden>{{ grupo.DELETE }}</div><button class="boton secundario boton-icono" type="button" data-quitar-grupo title="Quitar grupo de matrícula" aria-label="Quitar grupo de matrícula">{% include 'personas/icono_accion.html' with icono='quitar' only %}</button>{{ grupo.non_field_errors }}</td>
+</tr>

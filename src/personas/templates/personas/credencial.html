@@ -1,0 +1,11 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Credencial local{% endblock %}
+{% block titulo_herramienta %}<h1>Acceso por contraseña</h1>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <a class="atras" href="{% url 'editar' persona.pk %}{% querystring %}">← Volver a la ficha</a>
+  <dl class="ficha"><dt>Persona</dt><dd>{{ persona.get_full_name }}</dd><dt>Usuario</dt><dd>{{ persona.username }}</dd><dt>Estado</dt><dd>{% if persona.has_usable_password %}Habilitado{% else %}Sin contraseña local{% endif %}</dd></dl>
+  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar contraseña" aria-label="Guardar contraseña">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
+  {% if persona.has_usable_password %}<form method="post" class="acciones">{% csrf_token %}<button class="boton secundario" name="accion" value="revocar">Revocar acceso por contraseña</button></form>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="nombre">
+  <title id="nombre">DLSIIS · Símbolo condensado</title>
+  <g transform="translate(1.5)">
+    <path fill="#12375d" d="M4 5h16v6h-9v42h9v6H4Zm53 0H41v6h9v42h-9v6h16Z"/>
+    <rect x="23" y="17" width="7" height="30" fill="#3986c2"/>
+  </g>
+</svg>
