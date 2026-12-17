@@ -2,8 +2,13 @@ name: Publicar release
 
 on:
   push:
+    branches:
+      - main
     tags:
-      - 'v[0-9]*'
+      - 'v*'
+  workflow_dispatch:
+
+concurrency: publicar-release
 
 permissions:
   contents: write
@@ -18,5 +23,11 @@ jobs:
     steps:
       - name: Crear la release del tag
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes
+          etiqueta="$GITHUB_REF_NAME"
+          if [[ $GITHUB_REF_TYPE != tag ]]; then
+            etiqueta=$(git ls-remote --tags --refs "https://github.com/$GH_REPO.git" 'refs/tags/v*' |
+              cut -f2 | sed 's@refs/tags/@@' | sort -V | tail -n 1)
+          fi
+          [[ $etiqueta =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || exit 0
+          gh release view "$etiqueta" >/dev/null 2>&1 ||
+            gh release create "$etiqueta" --verify-tag --title "${etiqueta#v}" --generate-notes
