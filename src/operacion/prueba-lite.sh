@@ -34,7 +34,7 @@ fi
 "$VENV/bin/python" -m pip install -q "Django>=5.2.8,<5.3" "argon2-cffi>=23.1,<26"
 
 "$VENV/bin/python" "$MANAGE" migrate --noinput
-"$VENV/bin/python" "$MANAGE" cargar_personas "$PERSONAS"
+"$VENV/bin/python" "$MANAGE" cargar_personas "$PERSONAS" --solo-inicial
 
 export DLSIIS_BASE_URL="${DLSIIS_BASE_URL:-http://127.0.0.1:${PUERTO##*:}}"
 echo "Base: $BASE"

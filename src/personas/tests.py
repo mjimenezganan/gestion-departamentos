@@ -31,7 +31,7 @@ from .copias import (TODO, Alcance, PERMISOS_ANUALES_ANTERIORES, PERMISOS_AUTORI
 from .models import (Area, Asignatura, Auditoria, CambioTribunal, Cargo, CargoAnual, Nombramiento, PeriodoCategoria, Categoria, ConfiguracionApiUPM,
                      ConfiguracionGeneral, Curso, DepartamentoCatalogo,
                      DocenteCurso, EnlaceAcceso, EscuelaUPM, FaseCurso, MiembroComision, Persona, Responsabilidad, SolicitudDocente,
-                     FusionDeClase, GrupoClase, HorasDeClase, Incidencia, MatriculaEnClase, Titulacion, Tribunal, Tutoria)
+                     FusionDeClase, GrupoClase, HorasDeClase, Incidencia, MatriculaEnClase, Titulacion, Trabajo, Tribunal, Tutoria)
 from .seguridad import huella
 
 
@@ -318,6 +318,32 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(self.client.post(ficha, {}).status_code, 405)
         self.assertEqual(self.client.get(reverse("ficha_docente", args=[self.ptgas.pk])).status_code, 404)
 
+    def test_filtros_y_permiso_de_fecha_de_administracion(self):
+        self.client.force_login(self.ptgas)
+        ruta = reverse("tutorias")
+        self.assertContains(self.client.get(ruta), 'name="fecha"')
+        self.assertFalse(FaseCurso.objects.filter(historial_tutorias=True).exists())
+        self.assertFalse(FaseCurso.objects.filter(historial_tutorias_admin=False).exists())
+        FaseCurso.objects.update(historial_tutorias_admin=False)
+        self.assertNotContains(self.client.get(ruta), 'name="fecha"')
+        docente = self.docente
+        docente.first_name = "Ángela"
+        docente.save()
+        def filtrados(horas):
+            respuesta = self.client.get(ruta, {"q": "ANGELA", "horas": horas})
+            return [fila[0] for fila in respuesta.context["filas"]]
+        self.assertEqual(filtrados("cero"), [docente])
+        tramo = Tutoria.objects.create(curso_id=2026, persona=docente, dia=1, inicio=time(9), fin=time(14))
+        self.assertEqual(filtrados("menos"), [docente])
+        self.assertEqual(filtrados("cero"), [])
+        tramo.fin = time(15)
+        tramo.save()
+        self.assertEqual(filtrados("distintas"), [])
+        tramo.fin = time(15, 1)
+        tramo.save()
+        self.assertEqual(filtrados("mas"), [docente])
+        self.assertEqual(filtrados("distintas"), [docente])
+
     def test_tutorias_por_fecha_y_permiso_independiente(self):
         from .models import VersionHorario
         docente = self.docente
@@ -333,6 +359,12 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(self.client.get(listado).status_code, 403)
         self.assertEqual(self.client.get(ruta).status_code, 403)
         Curso.objects.filter(pk=2026).update(fase_id="carga-docente")
+        for url in (listado, ruta, reverse("tutorias")):
+            respuesta = self.client.get(url, {"fecha": ayer})
+            self.assertNotContains(respuesta, 'name="fecha"')
+            self.assertIsNone(respuesta.context["fecha"])
+        self.assertContains(self.client.get(ruta, {"fecha": ayer}), "11:00–13:00")
+        FaseCurso.objects.filter(pk="carga-docente").update(historial_tutorias=True)
         self.assertContains(self.client.get(listado, {"fecha": ayer}), "09:00–13:00")
         pasado = self.client.get(ruta, {"fecha": ayer})
         self.assertContains(pasado, ">Ahora</a>")
@@ -532,7 +564,10 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(self.client.post(url, datos).status_code, 302)
         self.assertEqual(self.docente.categoria, actual.categoria)
         self.assertEqual(self.docente.horas_tutorias_en(timezone.datetime(2023, 8, 31).date()), 4)
-        self.assertContains(self.client.get(reverse("editar", args=[self.docente.pk])), "Finalizado")
+        ficha = self.client.get(reverse("editar", args=[self.docente.pk]))
+        self.assertContains(ficha, "Finalizado")
+        self.assertContains(ficha, 'aria-label="Añadir cargo"')
+        self.assertContains(ficha, 'aria-label="Añadir categoría"')
         cargo = reverse("nuevo_periodo", args=[self.docente.pk, "cargo"])
         self.assertEqual(self.client.post(cargo, {"cargo": Responsabilidad.Tipo.DIRECCION}).status_code, 200)
         self.assertFalse(self.docente.administra)
@@ -593,6 +628,7 @@ class AccesoYAdministracion(TestCase):
             "email": correo, "clave": self.clave, "repetir": self.clave,
         }), reverse("cuentas"))
         cuenta = Persona.objects.get(email=correo)
+        self.assertContains(self.client.get(reverse("cuentas")), f'aria-label="Eliminar cuenta de {correo}"')
         self.assertTrue(cuenta.cuenta_administrativa)
         self.assertFalse(cuenta.ocupa_cargo_directivo)
         self.assertNotContains(self.client.get(reverse("directorio")), correo)
@@ -654,7 +690,7 @@ class AccesoYAdministracion(TestCase):
         ficha = reverse("editar", args=[self.docente.pk], query=filtros)
         listado = reverse("directorio", query=filtros)
         self.assertContains(self.client.get(listado), f'href="{ficha.replace("&", "&amp;")}"')
-        self.assertContains(self.client.get(ficha), f'href="{listado.replace("&", "&amp;")}"')
+        self.assertNotContains(self.client.get(ficha), f'href="{listado.replace("&", "&amp;")}"')
         datos = {
             "first_name": self.docente.first_name, "last_name": self.docente.last_name, "email": self.docente.email,
             "colectivo": "pdi", "categoria": self.docente.categoria.pk, "area": self.docente.area_id,
@@ -713,6 +749,24 @@ class AccesoYAdministracion(TestCase):
         self.assertTrue(Nombramiento.objects.vigentes().exists())
         self.assertEqual(self.client.session["curso"], 2027)
         self.assertEqual(curso.fase_id, FaseCurso.EDICION_INICIAL)
+
+    def test_campus_editable_y_protegido(self):
+        ruta = reverse("catalogo", args=["campus-upm"])
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.get(ruta).status_code, 403)
+        self.client.force_login(self.director)
+        self.assertContains(self.client.get(ruta), "Montegancedo")
+        self.assertRedirects(self.client.post(ruta, {"codigo": "OTRO", "nombre": "Otro campus"}), ruta)
+        escuela = EscuelaUPM.objects.get(pk="ETSISI")
+        self.assertEqual(escuela.campus_id, "SUR")
+        editar = reverse("editar_valor", args=["escuelas-upm", escuela.pk])
+        self.assertContains(self.client.post(editar, {"nombre": escuela.nombre, "campus": "OTRO"}, follow=True),
+                            "Otro campus")
+        escuela.refresh_from_db()
+        self.assertEqual(escuela.campus_id, "OTRO")
+        borrar = reverse("editar_valor", args=["campus-upm", "OTRO"])
+        self.assertContains(self.client.post(borrar, {"accion": "borrar", "confirmar": "1"}, follow=True),
+                            "Ese valor está en uso")
 
     def test_docentes_externos_respetan_permisos_de_carga_y_catalogo(self):
         curso = Curso.objects.get(pk=2026)
@@ -905,13 +959,15 @@ class AccesoYAdministracion(TestCase):
     def test_general_controla_la_identidad_y_el_departamento_de_apiupm(self):
         general = reverse("configurar_general")
         datos = {"nombre_departamento": "Departamento de Pruebas", "siglas_departamento": "DPR",
-                 "codigo_departamento": "d271", "max_grupos_master": 2, "max_grupos_grado": 6}
+                 "codigo_departamento": "d271", "centro_referencia": "ETSIT", "max_grupos_master": 2, "max_grupos_grado": 6}
         self.client.force_login(self.docente)
         self.assertEqual(self.client.get(general).status_code, 403)
         self.assertEqual(self.client.post(general, datos).status_code, 403)
 
         self.client.force_login(self.ptgas)
+        self.assertContains(self.client.get(general), 'value="ETSIINF" selected')
         self.assertRedirects(self.client.post(general, datos), general)
+        self.assertEqual(ConfiguracionGeneral.objects.get(pk=1).centro_referencia_id, "ETSIT")
         self.assertEqual(ConfiguracionGeneral.objects.get(pk=1).codigo_departamento, "D271")
         portada = self.client.get(reverse("inicio"))
         self.assertContains(portada, "Departamento de Pruebas")
@@ -1397,7 +1453,7 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(tramo.inicio, time(11))
 
     def test_tutorias_ayudantes_total_exacto_y_guardado_atomico(self):
-        categoria = Categoria.objects.create(nombre="L.D. AYUDANTE")
+        categoria = Categoria.objects.get(nombre="L.D. AYUDANTE")
         PeriodoCategoria.objects.filter(persona=self.docente).update(categoria=categoria)
         self.client.force_login(self.docente)
         enlace = reverse("tutorias")
@@ -1553,6 +1609,36 @@ class AccesoYAdministracion(TestCase):
         self.assertContains(respuesta, "la cabecera no coincide")
         self.assertNotContains(respuesta, "Diferencias de grupos con Apolo")
 
+    def test_cotejo_de_asignaturas_ajenas_solo_compara_plantilla_del_curso(self):
+        ficha = self.preparar_asignaturas_autorizaciones()[-1]
+        ficha.coordinada = False
+        ficha.departamento_responsable = "D400"
+        ficha.responsabilidad = 50
+        ficha.save()
+        curso = ficha.titulacion.curso
+        docente = DocenteCurso.objects.get(curso=curso, persona=self.docente)
+        for codigo in ("1", "2"):
+            clase = GrupoClase.objects.create(curso=curso, periodo="1S")
+            MatriculaEnClase.objects.create(clase=clase, asignatura=ficha, periodo="1S", codigo=codigo)
+            HorasDeClase.objects.create(clase=clase, docente=docente, horas=8)
+        salida = io.StringIO()
+        csv_apolo = csv.writer(salida, delimiter=";")
+        csv_apolo.writerow(CABECERA)
+        for codigo, persona, horas in [("1", self.docente, "5"), ("2", self.docente, "6"),
+                                       ("1", self.director, "1"), ("2", None, "20")]:
+            nombre = f"{persona.last_name}, {persona.first_name}".upper() if persona else "AJENO, EXTERNO"
+            csv_apolo.writerow([ficha.titulacion.codigo, "Grado", "1", ficha.codigo, ficha.nombre,
+                                codigo, "Grupo", "Primer Semestre", nombre, horas, "1,5", "0,5"])
+        self.client.force_login(self.director)
+        archivo = SimpleUploadedFile("apolo.csv", salida.getvalue().encode("utf-8"))
+        vista = self.client.post(reverse("cotejo_apolo"), {"archivos": archivo})
+        self.assertEqual(vista.context["horas_por_asignatura"], [])
+        self.assertContains(vista, "Asignaturas a cargo de otros departamentos")
+        self.assertNotContains(vista, "AJENO, EXTERNO")
+        self.assertCountEqual([(clave[3], local, apolo, diferencia, motivo)
+                               for clave, _, _, local, apolo, diferencia, motivo in vista.context["diferencias_internas"]],
+                              [("1", 8, 7, 1, "Horas distintas"), ("1", 0, 3, -3, "Horas solo en Apolo")])
+
     def test_apolo_ignora_materias_y_planes_sin_matricula_y_filtra_la_responsabilidad(self):
         primera, segunda, *_ = self.preparar_asignaturas_autorizaciones()
         curso = primera.titulacion.curso
@@ -1647,7 +1733,9 @@ class AccesoYAdministracion(TestCase):
         self.client.force_login(self.docente)
         ruta = reverse("carga_grupo", args=[primero.pk, "1S", "1"])
         detalle = self.client.get(ruta)
-        self.assertContains(detalle, "Aula sin asignar")
+        self.assertContains(detalle, 'name="aula"')
+        self.assertContains(detalle, 'name="centro"')
+        self.assertContains(detalle, 'value="ETSIINF" data-referencia selected')
         self.assertFalse(MatriculaEnClase.objects.filter(asignatura=primero).exists())
         asignatura = reverse("carga_asignatura", args=[primero.pk])
         vista = self.client.get(asignatura)
@@ -2111,6 +2199,7 @@ class AccesoYAdministracion(TestCase):
         token = self.client.get(restaurar).context["confirmacion"]
         self.assertRedirects(self.client.post(restaurar, {"confirmacion": token, "restaurar": "1"}), reverse("copias"))
         recuperadas = FusionDeClase.objects.filter(destino__curso=curso)
+        self.assertEqual(set(recuperadas.values_list("destino__centro_id", "centro_id")), {("ETSIINF", "ETSIINF")})
         self.assertEqual(set(recuperadas.values_list("origen__aula", "destino__aula", "semana", "aula")),
                          {("A11", "A22", 15, "A44"), ("A33", "A22", 15, "A44")})
         self.assertEqual(set(HorasDeClase.objects.filter(clase__curso=curso).values_list("clase__aula", "horas")),
@@ -2121,6 +2210,139 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(Curso.objects.get(pk=curso.pk).ultima_union, 1)
         self.assertTrue(Auditoria.objects.filter(accion="guardar_aula_clase", detalle__clase_docente=recuperada.pk).exists())
         self.assertContains(self.client.get(fusiones), "Semana 15")
+
+    def test_prevision_interna_sin_tribunal_y_con_limite_departamental(self):
+        from .restauracion import restaurar
+
+        ficha = self.preparar_asignaturas_autorizaciones()[-1]
+        curso = ficha.titulacion.curso
+        ficha.coordinada = False
+        ficha.departamento_responsable = "D400"
+        ficha.responsabilidad = None
+        ficha.save()
+        docente = DocenteCurso.objects.get(curso=curso, persona=self.docente)
+        externo = DocenteCurso.objects.create(curso=curso, tipo=DocenteCurso.Tipo.EXTERNO, nombre="Externo")
+        ruta = reverse("no_coordinadas")
+        carga = reverse("carga_asignatura", args=[ficha.pk])
+        designar = {"ficha": ficha.pk, "coordinador": docente.pk}
+        self.client.force_login(self.director)
+        self.assertContains(self.client.get(ruta), "Reparto pendiente")
+        self.assertEqual(self.client.post(ruta, designar).status_code, 403)
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.get(carga).status_code, 404)
+        self.client.force_login(self.director)
+        ficha.responsabilidad = 50
+        ficha.save()
+        self.assertEqual(self.client.post(ruta, {**designar, "coordinador": externo.pk}).status_code, 404)
+        self.assertRedirects(self.client.post(ruta, designar), ruta)
+        self.assertFalse(Tribunal.objects.filter(ficha_asignatura=ficha).exists())
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.post(ruta, designar).status_code, 403)
+        self.assertContains(self.client.get(ruta), carga)
+        self.assertContains(self.client.get(reverse("inicio")), ficha.nombre)
+        self.assertEqual(self.client.get(reverse("autorizaciones_asignatura", args=[ficha.pk])).status_code, 403)
+        aulas = reverse("agrupaciones_docentes")
+        grupos = [f"{ficha.pk}:1S:{i}" for i in (1, 2)]
+        self.assertContains(self.client.get(aulas), f'value="{grupos[0]}"')
+        pagina = self.client.get(carga)
+        self.assertNotContains(pagina, ">Externo</option>")
+        uno, dos = pagina.context["grupos"]
+        datos = self.datos_grupo(uno, [(docente, 0, 20)])
+        self.assertContains(self.client.post(carga, {**datos, **self.datos_grupo(dos, [(docente, 0, 11)])}),
+                            "supera las 30 h de previsión interna")
+        self.assertFalse(ficha.matriculas_en_clase.exists())
+        self.assertRedirects(self.client.post(carga, {**datos, **self.datos_grupo(dos, [(docente, 0, 10)])}), carga)
+        self.assertContains(self.client.get(reverse("mi_ficha")), "30 h/curso")
+        self.assertNotContains(self.client.get(reverse("informe_docencia")), ficha.nombre)
+        claves = [f"clase-{m.clase_id}" for m in ficha.matriculas_en_clase.all()]
+        self.assertRedirects(self.client.post(aulas, {"accion": "agrupar", "clases": claves, "semana": "7"}), aulas)
+        self.assertTrue(FusionDeClase.objects.exists())
+        archivo, = crear_copias([Alcance(cursos=(curso.pk,))])
+        copia, documentos = leer_copia(archivo.parent.name, archivo.name)
+        restaurar(copia, documentos, self.director)
+        recuperada = Asignatura.objects.get(codigo=ficha.codigo, titulacion__curso=curso)
+        self.assertEqual(recuperada.coordinador_prevision.persona, self.docente)
+
+    def test_aula_sin_coordinacion_antes_y_despues_de_declarar_horas(self):
+        ficha = self.preparar_asignaturas_autorizaciones()[-1]
+        docente = DocenteCurso.objects.get(curso_id=2026, persona=self.docente)
+        aulas = reverse("agrupaciones_docentes")
+        grupo = reverse("carga_grupo", args=[ficha.pk, "1S", "1"])
+        ruta = reverse("carga_asignatura", args=[ficha.pk])
+        self.client.force_login(self.director)
+        self.assertContains(self.client.get(aulas), f'name="aula-{ficha.pk}:1S:1"')
+        filas = [(docente, 0, 15)]
+        self.assertRedirects(self.client.post(grupo, self.datos_carga(grupo, filas)), ruta)
+        clase = MatriculaEnClase.objects.get(asignatura=ficha).clase
+        hora = clase.horas.get()
+        clave = f"clase-{clase.pk}"
+        pagina = self.client.get(aulas, {"asignatura": ficha.pk})
+        self.assertContains(pagina, f'name="aula-{clave}"')
+        self.assertNotContains(pagina, f'name="clases" value="{clave}"')
+        guardar = {"guardar_aula": clave, f"aula-{clave}": "A10", f"centro-{clave}": "ETSISI"}
+        self.assertRedirects(self.client.post(aulas, guardar), aulas)
+        pagina = self.client.get(ruta)
+        self.assertNotContains(pagina, "Editar aula")
+        self.assertContains(pagina, 'value="ETSISI" selected')
+        datos = {}
+        for bloque in pagina.context["grupos"]:
+            primero = bloque["codigo"] == "1"
+            datos.update(self.datos_grupo(bloque, filas if primero else []))
+            form = bloque["form"]
+            datos[form["aula"].html_name] = "A20" if primero else ""
+            datos[form["centro"].html_name] = "ETSIT" if primero else "ETSIINF"
+        self.assertRedirects(self.client.post(ruta, datos), ruta)
+        clase.refresh_from_db()
+        self.assertEqual((clase.aula, clase.centro_id), ("A20", "ETSIT"))
+        self.assertEqual(clase.horas.get().pk, hora.pk)
+        self.assertEqual(ficha.matriculas_en_clase.count(), 1)
+        self.assertContains(self.client.get(grupo), 'value="A20"')
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.post(aulas, guardar).status_code, 403)
+
+    def test_filtros_de_aula_y_escuela(self):
+        ficha, *_ = self.preparar_asignaturas_autorizaciones()
+        ruta = reverse("agrupaciones_docentes")
+        clave = f"{ficha.pk}:1S:1"
+        self.client.force_login(self.docente)
+        self.assertRedirects(self.client.post(ruta, {"guardar_aula": clave, f"aula-{clave}": "Salón A12",
+                                                    f"centro-{clave}": "ETSISI"}), ruta)
+        clase = ficha.matriculas_en_clase.get().clase
+        filtros = {"aula": "salon a1", "escuela": "ETSISI"}
+        for actor in (self.docente, self.director):
+            self.client.force_login(actor)
+            pagina = self.client.get(ruta, filtros)
+            self.assertContains(pagina, 'name="aula" value="salon a1"')
+            self.assertContains(pagina, 'name="escuela"')
+            self.assertEqual([f.clase for f, _, visible, _, _ in pagina.context["tabla"] if visible], [clase])
+            self.assertFalse(self.client.get(ruta, {**filtros, "escuela": "ETSIINF"}).context["hay_visibles"])
+            referencia = self.client.get(ruta, {"escuela": "ETSIINF"})
+            self.assertTrue(any(visible and not f.clase for f, _, visible, _, _ in referencia.context["tabla"]))
+            fuera = self.client.get(ruta, {"escuela": "no-referencia"})
+            self.assertContains(fuera, 'value="no-referencia" selected>No ETSIINF</option>')
+            self.assertEqual([f.clase for f, _, visible, _, _ in fuera.context["tabla"] if visible], [clase])
+        ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={"centro_referencia_id": "ETSISI"})
+        fuera = self.client.get(ruta, {"escuela": "no-referencia"})
+        self.assertContains(fuera, 'value="no-referencia" selected>No ETSISI</option>')
+        self.assertFalse(fuera.context["hay_visibles"])
+        filtrada = reverse("agrupaciones_docentes", query=filtros)
+        clave = f"clase-{clase.pk}"
+        self.assertRedirects(self.client.post(filtrada, {"guardar_aula": clave, f"aula-{clave}": "Salón A13"}), filtrada)
+
+    def test_centro_de_imparticion_por_aula(self):
+        ficha, *_ = self.preparar_asignaturas_autorizaciones()
+        self.client.force_login(self.docente)
+        aulas = reverse("agrupaciones_docentes")
+        clave = f"{ficha.pk}:1S:1"
+        self.assertContains(self.client.get(aulas), 'value="ETSIINF" data-referencia selected')
+        ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={"centro_referencia_id": "ETSIT"})
+        self.assertContains(self.client.get(aulas), 'value="ETSIT" data-referencia selected')
+        datos = {"guardar_aula": clave, f"aula-{clave}": "A10"}
+        self.assertContains(self.client.post(aulas, {**datos, f"centro-{clave}": "OTRO"}), "Selecciona un centro")
+        self.assertRedirects(self.client.post(aulas, {**datos, f"centro-{clave}": "ETSISI"}), aulas)
+        clase = MatriculaEnClase.objects.get(asignatura=ficha, codigo="1").clase
+        self.assertEqual((clase.aula, clase.centro_id), ("A10", "ETSISI"))
+        self.assertContains(self.client.get(aulas), 'value="ETSISI" selected')
 
     def test_aulas_edita_aula_y_momento_de_la_fusion_sin_perder_horas(self):
         ficha, *_ = self.preparar_asignaturas_autorizaciones()
@@ -2133,22 +2355,30 @@ class AccesoYAdministracion(TestCase):
         clase = matricula.clase
         clave = f"clase-{clase.pk}"
         self.assertContains(self.client.get(aulas), "Desde el inicio")
-        self.assertRedirects(self.client.post(aulas, {"guardar_aula_comun": clave, f"aula-comun-{clave}": "COMÚN"}), aulas)
+        self.assertRedirects(self.client.post(aulas, {"guardar_aula_comun": clave, f"aula-comun-{clave}": "COMÚN",
+                                                     f"centro-comun-{clave}": "ETSISI"}), aulas)
         ruta = reverse("carga_grupo", args=[ficha.pk, "1S", "1"])
         self.assertRedirects(self.client.post(ruta, self.datos_carga(ruta, [(docente, 0, 10)])),
                              reverse("carga_asignatura", args=[ficha.pk]))
         editar = {"editar_agrupacion": clave, f"editar-{clase.pk}-semana": "7"}
         self.assertRedirects(self.client.post(aulas, editar), aulas)
         fusion = FusionDeClase.objects.get(destino=clase)
-        self.assertEqual((fusion.semana, fusion.aula_final), (7, "COMÚN"))
+        self.assertEqual((fusion.semana, fusion.aula_final, fusion.centro_id), (7, "COMÚN", "ETSISI"))
         self.assertEqual(clase.horas.get().horas, 10)
         pagina = self.client.get(aulas)
         self.assertContains(pagina, "Semana 7")
         self.assertContains(pagina, 'class="integrante-fusion"', count=2)
         for grupo, aula in ((fusion.origen, "INICIAL-2"), (fusion.destino, "INICIAL-1")):
             inicial = f"clase-{grupo.pk}"
-            self.assertRedirects(self.client.post(aulas, {"guardar_aula": inicial, f"aula-{inicial}": aula}), aulas)
-        self.assertRedirects(self.client.post(aulas, {"guardar_aula_comun": clave, f"aula-comun-{clave}": "NUEVA"}), aulas)
+            self.assertRedirects(self.client.post(aulas, {"guardar_aula": inicial, f"aula-{inicial}": aula,
+                                                          f"centro-{inicial}": "ETSISI"}), aulas)
+        self.assertRedirects(self.client.post(aulas, {"guardar_aula_comun": clave, f"aula-comun-{clave}": "NUEVA",
+                                                     f"centro-comun-{clave}": "ETSIT"}), aulas)
+        for aula, escuela, esperado in [("NUEVA", "ETSIT", True), ("INICIAL-2", "ETSISI", True),
+                                        ("NUEVA", "no-referencia", True), ("INICIAL-2", "ETSIT", False),
+                                        ("NUEVA", "ETSISI", False)]:
+            pagina = self.client.get(aulas, {"aula": aula, "escuela": escuela})
+            self.assertEqual(pagina.context["hay_visibles"], esperado, (aula, escuela))
         self.assertRedirects(self.client.post(aulas, {**editar, f"editar-{clase.pk}-semana": "10"}), aulas)
         fusion.refresh_from_db()
         self.assertEqual((fusion.semana, fusion.aula_final, fusion.origen.aula, fusion.destino.aula),
@@ -2162,6 +2392,7 @@ class AccesoYAdministracion(TestCase):
         self.assertRedirects(self.client.post(aulas, inicio), aulas)
         self.assertFalse(FusionDeClase.objects.exists())
         clase.refresh_from_db()
+        self.assertEqual(clase.centro_id, "ETSIT")
         self.assertEqual((clase.aula, clase.horas.get().horas, clase.matriculas.count()), ("NUEVA", 10, 2))
         Curso.objects.filter(pk=ficha.titulacion.curso_id).update(fase_id="solo-lectura")
         self.assertEqual(self.client.post(aulas, editar).status_code, 403)
@@ -2843,6 +3074,9 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(FaseCurso.objects.get(pk="solo-lectura").periodos_editables_docencia(self.docente), ())
 
     def test_backup_curso_restaurado_con_su_historial_y_carpeta_enlazada(self):
+        Trabajo.objects.create(curso_id=2026, modalidad="real", tutor=self.docente, cotutor=self.director,
+                                alumno="Estudiante", titulacion="010", ects=12, aprobado=True,
+                                no_presentado=True, bloqueado=True)
         volumen = self.backup.with_name("volumen")
         volumen.mkdir()
         self.backup.symlink_to(volumen, target_is_directory=True)
@@ -2877,6 +3111,9 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(Asignatura.objects.get(pk=materia.pk).nombre, "Modificada")
         self.assertRedirects(self.client.post(ruta, {"restaurar": "1", "confirmacion": vista.context["confirmacion"]}),
                              reverse("copias"))
+        trabajo = Trabajo.objects.get(curso_id=2026)
+        self.assertEqual((trabajo.tutor, trabajo.cotutor, trabajo.parte), (self.docente, self.director, 6))
+        self.assertTrue(trabajo.aprobado and trabajo.bloqueado and trabajo.no_presentado)
         nuevo = Tribunal.objects.get(curso_id=2026)
         self.assertEqual((nuevo.vocal.escuela_id, nuevo.vocal.departamento_upm_id), ("ETSIT", "D520"))
         self.assertEqual(nuevo.ficha_asignatura.nombre, "Programación")
@@ -2893,16 +3130,23 @@ class AccesoYAdministracion(TestCase):
         sesion = self.client.session.session_key
         anterior = self.director.first_name
         EscuelaUPM.objects.create(codigo="PRUEBA", nombre="Centro de prueba")
+        ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={
+            "centro_referencia_id": "PRUEBA", "considerar_tft": False, "modalidad_tft": "real",
+            "considerar_tesis": False, "considerar_coordinacion_pie": False,
+        })
         copia_total, copia_general = crear_copias([TODO, Alcance(personal=True, administracion=True)])
         with ZipFile(copia_total) as zip_copia:
             personal = zip_copia.read("personal.json")
             self.assertNotIn(b'"password"', personal)
             self.assertNotIn(b'"clave"', zip_copia.read("administracion.json"))
             admin = json.loads(zip_copia.read("administracion.json"))
-            self.assertIn({"codigo": "PRUEBA", "nombre": "Centro de prueba"}, admin["escuelas_upm"])
+            self.assertIn({"codigo": "PRUEBA", "nombre": "Centro de prueba", "campus_id": None}, admin["escuelas_upm"])
         for ruta_archivo, cursos in ((copia_general, True), (copia_total, False)):
             self.client.force_login(self.director)
             Persona.objects.filter(pk=self.director.pk).update(first_name="Cambio")
+            ConfiguracionGeneral.objects.update(centro_referencia_id="ETSIINF", considerar_tft=True, modalidad_tft="upm",
+                                               considerar_tesis=True, considerar_coordinacion_pie=True,
+                                               considerar_participacion_pie=False)
             EscuelaUPM.objects.filter(pk="PRUEBA").update(nombre="Modificado")
             Curso.objects.get_or_create(inicio=2027)
             ruta = reverse("restaurar_copia", args=[ruta_archivo.parent.name, ruta_archivo.name])
@@ -2914,6 +3158,11 @@ class AccesoYAdministracion(TestCase):
             self.assertFalse(Session.objects.filter(session_key=sesion).exists())
             self.assertEqual(Curso.objects.filter(pk=2027).exists(), cursos)
             self.assertEqual(EscuelaUPM.objects.get(pk="PRUEBA").nombre, "Centro de prueba")
+            general = ConfiguracionGeneral.objects.get(pk=1)
+            self.assertEqual(general.centro_referencia_id, "PRUEBA")
+            self.assertEqual(general.modalidad_tft, "real")
+            self.assertFalse(general.considerar_tft or general.considerar_tesis or general.considerar_coordinacion_pie)
+            self.assertTrue(general.considerar_participacion_pie)
 
     def test_restaurar_personal_rechaza_eliminar_una_fase_en_uso(self):
         copia, = crear_copias([Alcance(personal=True, administracion=True)])
@@ -3101,16 +3350,27 @@ class AccesoYAdministracion(TestCase):
         archivo, = crear_copias([Alcance(personal=True, administracion=True)])
         copia, documentos = leer_copia(archivo.parent.name, archivo.name)
         admin = documentos["administracion.json"]
+        for fila in admin["categorias"]:
+            del fila["maximo"], fila["tras_dos"]
+        for fila in admin["cargos"]:
+            del fila["reduccion"], fila["limite"]
+        for fila in admin["general"]:
+            del fila["modalidad_tft"], fila["considerar_tft"], fila["considerar_tesis"]
+            del fila["considerar_coordinacion_pie"], fila["considerar_participacion_pie"]
+        for fila in admin["fases"]:
+            del fila["ver_tft"]
         admin.pop("nombramientos")
         categorias = {fila["persona_id"]: fila["categoria"] for fila in documentos["personal.json"].pop("figuras")}
         for fila in documentos["personal.json"]["personas"]:
             fila["categoria"] = categorias.get(fila["email"])
         admin.pop("incidencias")
+        admin.pop("campus_upm")
         admin.pop("escuelas_upm")
         for general in admin["general"]:
-            del general["max_grupos_grado"], general["max_grupos_master"]
+            del general["centro_referencia_id"], general["max_grupos_grado"], general["max_grupos_master"]
         for fase in admin["fases"]:
             fase["editar_cargos"] = False
+            del fase["historial_tutorias"], fase["historial_tutorias_admin"]
             del fase["publicar_api"], fase["ver_tutorias"]
         admin["general"][0]["codigo_departamento"] = "D271"
         for version in (4, 3, 2, 1):

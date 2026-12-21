@@ -280,6 +280,24 @@ Si la contraseña se rechaza, puedes corregirla u omitir esa cuenta y continuar.
 
 El asistente valida la configuración de Apache y comprueba localmente por HTTPS la página de acceso antes de retirar el marcador de mantenimiento. Comprueba desde el navegador el acceso administrativo y el [envío de un enlace](#comprobar-el-envío). La documentación de la API está en `/gestion/api/v1/docs`.
 
+### Si falla mktemp antes de aparecer el menú
+
+Las versiones anteriores del asistente usaban el directorio temporal del sistema para extraer la aplicación. Si aparece `mktemp: failed to create directory` con una ruta bajo `/tmp`, el intento se ha detenido antes de parar servicios. Comprueba los directorios y los posibles enlaces simbólicos:
+
+```bash
+ls -ld /tmp /var/tmp
+```
+
+Si `/var/tmp` está disponible, puedes arrancar el asistente anterior desde la carpeta donde lo descargaste:
+
+```bash
+sudo TMPDIR=/var/tmp bash instalar-servidor.sh
+```
+
+Revisa también por qué falta `/tmp`. Otras herramientas del sistema pueden necesitarlo. Si es un enlace roto o un punto de montaje, comprueba su destino antes de hacer cambios.
+
+El asistente corregido extrae el paquete en una subcarpeta privada de la operación en `/var/backups/dlsiis-gestion/`. Al terminar elimina esa subcarpeta y conserva el registro y las copias.
+
 ## Actualizar código y base de datos
 
 Ejecuta el mismo asistente, elige **Actualizar a una release** e indica la versión publicada. El asistente guarda la copia previa, actualiza el código, instala las dependencias, aplica las migraciones y genera los estáticos. Conserva los archivos de entorno, las unidades ya instaladas, el VirtualHost y los datos. El último número instalado se guarda en `/etc/dlsiis/version-instalada` tras comprobar el acceso.

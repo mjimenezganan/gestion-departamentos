@@ -16,7 +16,7 @@
     <a class="boton" href="{% url 'crear_cuenta' %}">Añadir cuenta</a>
   </div>
   <p>Tienen permisos completos de administración. Conservan el acceso cuando cambia un cargo y sus acciones se registran con el correo de la cuenta.</p>
-  <div class="tabla-scroll"><table>
+  <div class="tabla-scroll"><table class="tabla-cuentas">
     <thead><tr><th>Cuenta</th><th>Último acceso</th><th>Contraseña</th><th>Acciones</th></tr></thead>
     <tbody>{% for cuenta in cuentas %}
       <tr><th scope="row">{{ cuenta.email }}{% if cuenta == user %}<small>Sesión actual</small>{% endif %}</th>
@@ -24,7 +24,7 @@
       <td>{% if cuenta.has_usable_password %}Habilitada{% else %}Revocada{% endif %}</td>
       <td><div class="acciones-en-linea"><a href="{% url 'editar_cuenta' cuenta.pk %}">Cambiar contraseña</a>
       {% if cuenta != user %}<form class="accion-tabla" method="post" action="{% url 'editar_cuenta' cuenta.pk %}">{% csrf_token %}
-        <button class="boton secundario" name="accion" value="eliminar">Eliminar</button>
+        <button class="boton boton-icono peligro" name="accion" value="eliminar" title="Eliminar cuenta" aria-label="Eliminar cuenta de {{ cuenta.email }}">{% include 'personas/icono_accion.html' with icono='borrar' only %}</button>
       </form>{% endif %}</div></td></tr>
     {% empty %}<tr><td colspan="4">No hay cuentas independientes.</td></tr>{% endfor %}</tbody>
   </table></div>
@@ -37,7 +37,8 @@
     <tbody>{% for persona in personales %}
       <tr><th scope="row">{{ persona.get_full_name }}</th><td>{{ persona.username }}</td>
       <td>{% if persona.has_usable_password %}Habilitada{% else %}Sin configurar{% endif %}</td>
-      <td><a href="{% url 'credencial' persona.pk %}">Gestionar contraseña</a></td></tr>
+      <td><a href="{% url 'credencial' persona.pk %}">Gestionar contraseña</a>
+        {% if persona != user %} · <a href="{% url 'eliminar_persona' persona.pk %}">Eliminar cuenta y datos</a>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="4">Sin permisos personales de administración.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>

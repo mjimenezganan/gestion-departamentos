@@ -54,7 +54,15 @@ La base de producción se prepara con la copia de **Todo** que haya generado el 
 
 El PTGAS usa sus cuentas UPM nominativas. Puede mantener las fichas, los historiales profesionales y los valores de formularios. Los titulares pueden gestionar los permisos de PTGAS y traspasar los cargos desde el enlace del cargo en **Personal del Departamento**. Las cuentas administrativas independientes se gestionan desde **Administración → Accesos**. El traspaso mantiene intactas esas cuentas. La auditoría identifica a la cuenta que ha iniciado la sesión.
 
-Las bajas conservan la ficha. Las credenciales y los enlaces pendientes se invalidan al desactivar una cuenta. Un traspaso revoca las sesiones afectadas y retira el acceso local de quien pierda su último permiso administrativo. Los cargos ordinarios se registran por periodos sin aplicar reducciones de docencia.
+Las bajas conservan la ficha. Las credenciales y los enlaces pendientes se invalidan al desactivar una cuenta. Un traspaso revoca las sesiones afectadas y retira el acceso local de quien pierda su último permiso administrativo. Los cargos ordinarios se registran por periodos y se computan en la capacidad docente.
+
+### Eliminar una cuenta personal
+
+Desde otra cuenta con permisos de Dirección, abre **Personal del Departamento**, selecciona la ficha y pulsa **Eliminar cuenta y datos**. Comprueba el correo y los mandatos afectados. Para confirmar, escribe el nombre completo que muestra la pantalla. Esta operación es definitiva para todos los cursos. Elimina las sesiones, los datos propios y las asignaciones de la persona. Las asignaturas y tribunales permanecen, con sus puestos libres. En una codirección se conserva la mitad del otro docente. Las copias anteriores permanecen intactas.
+
+Si se elimina a un titular anterior, edita la fecha de inicio del mandato real desde **Cargos** en la ficha del titular actual. Si se elimina al titular vigente, usa el enlace del cargo en **Personal del Departamento** para cubrir la vacante con la fecha de inicio real. Los relevos futuros de otras personas mantienen su fecha. Si se elimina a un sucesor previsto, el titular anterior continúa hasta el siguiente relevo.
+
+### Uso de las herramientas
 
 **Inicio** muestra las acciones disponibles para la persona y el curso seleccionados. **Administración** aparece en el menú superior de las personas autorizadas y permite gestionar categorías y áreas y crear cursos. El estado **Acceso habilitado** permite iniciar sesión. Desmarcarlo conserva el historial y revoca el acceso. El profesorado sin permisos administrativos dispone de su propia ficha.
 
@@ -72,7 +80,7 @@ Dirección y Secretaría pueden avanzar o retroceder un paso mediante las flecha
 
 En la tabla de permisos de una fase, una casilla bloqueada y marcada indica que la acción siempre está permitida para ese colectivo. Una casilla bloqueada y vacía indica que la acción queda fuera de su ámbito en esa fase.
 
-En **Coordinadores y Tribunales** se gestionan los tribunales de las asignaturas coordinadas y la Comisión. Las solicitudes se gestionan desde **Docencia → Colaboraciones y Venias**.
+En **Coordinadores y Tribunales** se gestionan los tribunales de las asignaturas coordinadas, la Comisión y las previsiones de asignaturas no coordinadas. Las solicitudes se gestionan desde **Docencia → Colaboraciones y Venias**.
 
 El profesorado ve solo los tribunales de los que forma parte. Cualquiera de sus cuatro miembros puede proponer cambios si la fase lo permite. Administración designa al coordinador inicial y puede guardar cambios directamente. Usa el filtro **Estado** para buscar asignaturas sin coordinador o tribunales con algún puesto sin cubrir.
 
@@ -96,7 +104,21 @@ En **Administración → Fases**, los permisos se agrupan por herramienta. En **
 
 **Inicio** muestra, para el curso seleccionado, los recuentos de asignaturas con tribunal incompleto y sin coordinador para Administración. El profesorado ve sus tribunales incompletos y si sus tutorías están sin definir, tienen horas incorrectas o están completas.
 
-**Docencia → Carga docente** abre en **Aulas y fusiones de grupos**. Declara el aula en cada fila. Para compartir aula desde la primera semana, selecciona los grupos del mismo periodo y coordinación y pulsa **Unir**. La clase compartida se nombra con la primera asignatura seleccionada y un número de unión del curso. Los grupos de matrícula quedan debajo y el aula se guarda en la fila de la unión. En Administración, la primera casilla marcada muestra todas las clases de su coordinación. Las clases de periodos incompatibles se muestran en gris.
+#### Previsión de asignaturas a cargo de otros departamentos
+
+En **Docencia → Coordinadores y Tribunales → Asignaturas no coordinadas por el Departamento**, Administración puede buscar por titulación, asignatura o coordinador. Si aparece **Reparto pendiente**, completa los ECTS y el porcentaje propio en el catálogo. Cuando el reparto sea positivo y la fase permita editar tribunales, selecciona a un profesor del Departamento y pulsa el disquete. Para retirar la designación, guarda **Sin designar**.
+
+El coordinador puede abrir la asignatura desde la pestaña o desde **Carga docente**. Las uniones y fusiones siguen las reglas habituales de coordinación y periodo. En el reporte solo se admite profesorado del Departamento. No se tramitan colaboraciones ni venias. Con el criterio provisional de cómputo por asignatura, 6 ECTS al 50 % permiten registrar 36 horas entre todos los grupos y subgrupos. El límite se comprueba sobre horas registradas, antes de los coeficientes de dedicación personal.
+
+La previsión se incluye en la ficha de cada profesor. El informe y el Excel de subida excluyen estas asignaturas. En **Cotejo con Apolo → Asignaturas a cargo de otros departamentos** aparecen las discrepancias con los CSV de profesores por asignatura del curso y departamento seleccionados. Una diferencia positiva indica más horas en la previsión. Una negativa indica más horas en Apolo. El cotejo cubre solo las asignaturas incluidas en la descarga. Se compara el nombre completo ignorando el orden, las mayúsculas y las tildes. Las variantes de nombre pueden necesitar revisión.
+
+#### Aulas y grupos
+
+**Docencia → Carga docente** abre en **Aulas y fusiones de grupos**. Para localizar un grupo, escribe parte del nombre del aula o elige una escuela. Puedes combinar los dos filtros. Para ver las clases en otras escuelas, elige **No ETSIINF**. Las siglas se ajustan al centro de referencia de **Administración → General**. Una fusión aparece completa si coincide una de sus ubicaciones iniciales o la común. Los grupos sin escuela explícita se muestran con el centro de referencia. Escribe el aula, selecciona el centro por sus siglas y guarda la fila con el disquete. El centro de referencia se muestra en un tono más claro. Se configura en **Administración → General** y inicialmente es ETSIINF. Cambiar la referencia conserva las ubicaciones guardadas con centro explícito. En las fusiones durante el semestre puedes guardar un centro para cada aula inicial y otro para el aula común.
+
+También puedes completar **Aula** y **Escuela** junto al nombre de cada grupo al reportar docencia. Guarda la docencia para aplicar los cambios. Puedes corregir la ubicación después de introducir las horas sin tener que volver a repartirlas. Administración puede hacerlo incluso si aún no hay coordinador. Para unir o fusionar grupos se mantiene el requisito de coordinación común.
+
+Para compartir aula desde la primera semana, selecciona los grupos del mismo periodo y coordinación y pulsa **Unir**. La clase compartida se nombra con la primera asignatura seleccionada y un número de unión del curso. Los grupos de matrícula quedan debajo y el aula se guarda en la fila de la unión. En Administración, la primera casilla marcada muestra todas las clases de su coordinación. Las clases de periodos incompatibles se muestran en gris.
 
 Para fusionar clases más adelante, desmarca **Desde el inicio de las clases**, elige la semana en el deslizador y pulsa **Unir**. Guarda el aula común en la fila de la fusión. Las aulas iniciales se pueden editar en las filas grises. El nombre de la fusión abre los controles para cambiar su semana o modalidad. Las clases pueden incluir uniones. Se pueden fusionar clases anuales con indeterminadas. Las clases de semestres incompatibles quedan deshabilitadas al marcar la primera clase. La primera clase seleccionada según el orden de la tabla es el destino y declara toda su docencia. Cada clase trasladada declara las semanas previas al traslado.
 
@@ -109,6 +131,8 @@ Desde **Horas de docencia**, puedes descargar el Excel para preparar la carga en
 En **Horas de docencia**, abre una asignatura para ver todos sus grupos de clase. Guarda toda la asignatura con el disquete de su cabecera. Marca **Dividir en subgrupos** para elegir entre dos y cinco. Añade docentes con el signo más y escribe las horas del grupo principal y de cada subgrupo en una sola fila por docente. Las horas por alumno se calculan a partir de esas filas. La ficha muestra las medias y avisa cuando hay diferencias entre grupos o subgrupos. Al guardar se comprueban las 12 h/ECTS por alumno y las horas de colaboración o venia por asignatura. La asignatura muestra el reparto por grupo de matrícula y los porcentajes de colaboradores, venias y externos.
 
 En **Personal → Horarios de tutorías**, administración ve los horarios del profesorado en activo y puede abrir el de cada persona desde su nombre. Las bajas dejan de aparecer en esta herramienta y mantienen sus horarios registrados. Cada docente registra los tramos presenciales con día, inicio y fin. El total se actualiza al cambiar el horario. El botón **Guardar horario** guarda todos los tramos a la vez y se habilita para el profesorado al completar sus horas previstas, 6 semanales o 4 en la categoría Ayudante. Administración puede guardar un total distinto y recibe un aviso. La edición se rige por los permisos de cada fase.
+
+El listado permite buscar por nombre o apellidos y filtrar por 0 horas, por exceso o por defecto. **Distintas de las previstas** reúne todas las diferencias, incluidos los horarios vacíos. Por defecto se ve el último horario guardado. En **Administración → Fases**, el permiso **Consultar por fecha** está marcado inicialmente solo para Administración. Si tienes permiso, elige una fecha y pulsa **Consultar** para ver el horario al cierre de ese día en Madrid. Pulsa **Ahora** para volver al horario actual.
 
 Si la persona tiene tutorías en otro curso, **Importar horario de otro curso** permite cargar sus tramos en el formulario. Puedes ajustarlos antes de pulsar **Guardar horario**.
 

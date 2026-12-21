@@ -19,7 +19,8 @@ from django.utils import timezone
 from . import models as m
 
 
-VERSION = 18
+VERSION = 25
+REDUCCIONES_V23 = {"considerar_tft", "considerar_tesis", "considerar_coordinacion_pie", "considerar_participacion_pie"}
 UMBRALES_GRUPOS = {"max_grupos_grado": 5, "max_grupos_master": 1}
 PERMISOS_AUTORIZACIONES = {
     f"{accion}_autorizaciones_{semestre}"
@@ -37,10 +38,12 @@ ADMINISTRACION = {
     "areas": m.Area, "categorias": m.Categoria, "cargos": m.Cargo, "fases": m.FaseCurso,
     "tipos_asignatura": m.TipoAsignatura, "departamentos": m.DepartamentoCatalogo,
     "general": m.ConfiguracionGeneral, "apiupm": m.ConfiguracionApiUPM,
+    "campus_upm": m.CampusUPM,
     "escuelas_upm": m.EscuelaUPM,
     "responsabilidades": m.Responsabilidad, "auditoria": m.Auditoria, "incidencias": m.Incidencia,
 }
 DOCUMENTOS_CURSO = {
+    "trabajos.json": {"trabajos": m.Trabajo},
     "administracion.json": {"curso": m.Curso, "cargos": m.CargoAnual, "auditoria": m.Auditoria},
     "tutorias.json": {"tutorias": m.Tutoria, "versiones": m.VersionHorario},
     "asignaturas-y-titulaciones.json": {"titulaciones": m.Titulacion, "asignaturas": m.Asignatura},
@@ -113,7 +116,7 @@ def campos(modelo):
         return ("email", "first_name", "last_name", "colectivo", "area_id",
                 "despacho", "is_active", "ptgas_autorizado", "ptgas_gestiona_fases")
     if modelo is m.Nombramiento:
-        return ("id", "persona_id", "cargo_id", "inicio", "fin")
+        return ("id", "persona_id", "cargo_id", "inicio", "fin", "mandato")
     if modelo is m.Responsabilidad:
         return ("tipo", "titular_id")
     return tuple(campo.attname for campo in modelo._meta.concrete_fields if not campo.generated)
@@ -161,6 +164,7 @@ def documentos_curso(curso, personas):
     return {
         "administracion.json": {"curso": del_curso(m.Curso, pk=curso.pk), "cargos": del_curso(m.CargoAnual, curso=curso),
                                 "auditoria": registros_auditoria(m.Auditoria.objects.filter(auditoria_curso(curso)), personas)},
+        "trabajos.json": {"trabajos": del_curso(m.Trabajo, curso=curso)},
         "tutorias.json": {"tutorias": del_curso(m.Tutoria, curso=curso),
                           "versiones": del_curso(m.VersionHorario, curso=curso)},
         "asignaturas-y-titulaciones.json": {
@@ -338,6 +342,8 @@ def esquema_documentos(alcance, version):
             admin["permisos_ptgas"] = None
         if version < 10:
             del admin["incidencias"]
+        if version < 24:
+            del admin["campus_upm"]
         if version < 11:
             del admin["escuelas_upm"]
         esquema["administracion.json"] = admin
@@ -345,6 +351,7 @@ def esquema_documentos(alcance, version):
         esquema.update({
             prefijo(curso) + nombre: modelos for nombre, modelos in DOCUMENTOS_CURSO.items()
             if version >= 4 or nombre != "colaboraciones-y-venias.json"
+            if version >= 21 or nombre != "trabajos.json"
             if version >= 7 or nombre != "carga-docente.json"
         })
     if version < 17:
@@ -461,6 +468,15 @@ def documentos_validados(manifiesto, esquema, zip_copia):
             raise ErrorCopia(f"El esquema de {ruta} no coincide con la versión de la copia.")
         for clave, modelo in modelos.items():
             esperados = set(campos(modelo)) if modelo else {"email", "ptgas_autorizado", "ptgas_gestiona_fases"}
+            if modelo is m.EscuelaUPM and manifiesto["version"] < 24:
+                esperados.remove("campus_id")
+            if modelo is m.ConfiguracionGeneral and manifiesto["version"] < 23:
+                esperados -= REDUCCIONES_V23
+            if modelo is m.Nombramiento and manifiesto["version"] < 22:
+                esperados.remove("mandato")
+            if manifiesto["version"] < 21:
+                esperados -= {m.Categoria: {"maximo", "tras_dos"}, m.Cargo: {"reduccion", "limite"},
+                              m.ConfiguracionGeneral: {"modalidad_tft"}, m.FaseCurso: {"ver_tft"}}.get(modelo, set())
             if modelo is m.Persona and manifiesto["version"] > 1:
                 esperados -= {"categoria_id", "ptgas_autorizado", "ptgas_gestiona_fases"}
                 if manifiesto["version"] < 18:
@@ -472,10 +488,17 @@ def documentos_validados(manifiesto, esquema, zip_copia):
                 esperados.add("categoria")
             if modelo is m.ConfiguracionApiUPM and manifiesto["version"] < 3:
                 esperados.add("departamento")
+            if manifiesto["version"] < 20:
+                if modelo is m.ConfiguracionGeneral:
+                    esperados.remove("centro_referencia_id")
+                if modelo in (m.GrupoClase, m.FusionDeClase):
+                    esperados.remove("centro_id")
             if modelo is m.ConfiguracionGeneral and manifiesto["version"] < 5:
                 esperados.difference_update(UMBRALES_GRUPOS)
             if modelo is m.FaseCurso and manifiesto["version"] < 4:
                 esperados = (esperados - PERMISOS_AUTORIZACIONES) | PERMISOS_ANUALES_ANTERIORES
+            if modelo is m.FaseCurso and manifiesto["version"] < 19:
+                esperados.difference_update({"historial_tutorias", "historial_tutorias_admin"})
             if modelo is m.FaseCurso and manifiesto["version"] < 18:
                 esperados.add("editar_cargos")
             if modelo is m.FaseCurso and manifiesto["version"] < 17:
@@ -485,6 +508,8 @@ def documentos_validados(manifiesto, esquema, zip_copia):
                 if manifiesto["version"] == 15:
                     esperados.update(PERMISOS_API_ANTERIORES)
             if modelo is m.Asignatura:
+                if manifiesto["version"] < 25:
+                    esperados.remove("coordinador_prevision_id")
                 if manifiesto["version"] < 14:
                     esperados.remove("reporte_docencia_habilitado")
                 if manifiesto["version"] < 13:

@@ -33,7 +33,7 @@ services:
       - -ec
       - |
         python src/manage.py migrate --noinput
-        python src/manage.py cargar_personas src/operacion/personas-pruebas.json
+        python src/manage.py cargar_personas src/operacion/personas-pruebas.json --solo-inicial
         exec python src/manage.py runserver 0.0.0.0:8000 --noreload
     depends_on:
       mysql:

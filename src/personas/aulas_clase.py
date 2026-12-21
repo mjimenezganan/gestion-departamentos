@@ -14,11 +14,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .calculo_docente import SEMANAS, clases_del_curso, validar_carga
-from .carga_docente import huella_clase, materializar, resumen_auditoria
-from .cursos import acceso_carga_docente, asignaturas_coordinadas, bloquear_curso, exigir_curso_actual
+from .carga_docente import guardar_ubicacion, huella_clase, materializar, resumen_auditoria
+from .configuracion_general import configuracion_general
+from .cursos import acceso_carga_docente, asignaturas_de_carga, bloquear_curso, exigir_curso_actual
 from .grupos_matricula import claves_grupos_computables
 from .listados import coincide_busqueda, texto_busqueda
-from .models import DocenteCurso, FusionDeClase, GrupoClase, HorasDeClase, MatriculaEnClase, Persona
+from .models import DocenteCurso, EscuelaUPM, FusionDeClase, GrupoClase, HorasDeClase, MatriculaEnClase, Persona
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente
 
@@ -38,7 +39,7 @@ class FilaClase:
 
     @property
     def agrupable(self):
-        return self.editable and self.reporte_habilitado
+        return self.editable and self.coordinador is not None and self.reporte_habilitado
 
     @property
     def nombre(self):
@@ -66,6 +67,16 @@ class FilaClase:
 
 class AulaForm(forms.Form):
     aula = forms.CharField(label="Aula", max_length=100, required=False)
+
+
+def ubicacion_solicitada(request, clave, centro_anterior):
+    form = AulaForm({"aula": request.POST.get(f"aula-{clave}", "")})
+    if not form.is_valid():
+        raise ValidationError(form.errors.as_data()["aula"])
+    centro = request.POST.get(f"centro-{clave}", centro_anterior or configuracion_general().centro_referencia_id)
+    if not EscuelaUPM.objects.filter(pk=centro).exists():
+        raise ValidationError("Selecciona un centro de la UPM.")
+    return form.cleaned_data["aula"], centro
 
 
 class HorarioAgrupacionForm(forms.Form):
@@ -111,6 +122,10 @@ class Agrupacion:
         return self.fusion.aula_final if self.fusion else self.destino.clase.aula
 
     @property
+    def centro_id(self):
+        return self.fusion.centro_id if self.fusion else self.destino.clase.centro_id
+
+    @property
     def nombre(self):
         return f"Fusión · {self.destino.nombre}" if self.fusion else self.destino.nombre
 
@@ -132,17 +147,17 @@ def agrupar_filas(filas):
     return agrupaciones
 
 
-def fichas_con_coordinacion(curso):
-    return asignaturas_coordinadas(curso).filter(
-        tribunal__curso=curso, tribunal__coordinador__tipo=DocenteCurso.Tipo.INTERNO,
-        tribunal__coordinador__curso=curso, tribunal__coordinador__activo=True,
-        tribunal__coordinador__persona__is_active=True,
-        tribunal__coordinador__persona__colectivo=Persona.Colectivo.PROFESORADO,
-    ).select_related("titulacion", "tribunal__coordinador__persona")
+def coordinacion(ficha):
+    docente = ficha.coordinador_carga
+    if (docente and docente.tipo == DocenteCurso.Tipo.INTERNO and docente.activo
+            and docente.curso_id == ficha.titulacion.curso_id and docente.persona and docente.persona.is_active
+            and docente.persona.colectivo == Persona.Colectivo.PROFESORADO):
+        return docente.persona
+    return None
 
 
 def crear_filas(fichas, clases, actor, editables):
-    coordinadores = {f.pk: f.tribunal.coordinador.persona for f in fichas}
+    coordinadores = {f.pk: coordinacion(f) for f in fichas}
     computables = {f.pk: set(claves_grupos_computables(f)) for f in fichas}
     vinculadas = set()
     for clase in clases:
@@ -153,8 +168,8 @@ def crear_filas(fichas, clases, actor, editables):
         if not matriculas or (not actor.administra and actor not in personas):
             continue
         persona = next(iter(personas)) if len(personas) == 1 else None
-        editable = (persona is not None and clase.periodo in editables
-                    and all((p, c) in computables[f] for f, p, c in claves))
+        editable = ((actor.administra or persona is not None) and clase.periodo in editables
+                    and all((p, c) in computables.get(f, ()) for f, p, c in claves))
         desagrupable = clase.periodo in editables and (actor.administra or persona == actor)
         yield FilaClase(f"clase-{clase.pk}", clase, matriculas, persona, editable, desagrupable)
     for ficha in fichas:
@@ -174,7 +189,11 @@ def filtros_admin(request, fichas, filas, actor):
         ficha = next((f for f in fichas if str(f.pk) == asignatura), None)
         if ficha is None:
             raise Http404
-        persona = ficha.tribunal.coordinador.persona
+        persona = coordinacion(ficha)
+        if not persona:
+            return {"asignatura": ficha, "sin_coordinacion": True}, [
+                fila for fila in filas if any(m.asignatura_id == ficha.pk for m in fila.matriculas)
+            ]
         return {"asignatura": ficha}, [fila for fila in filas if fila.coordinador == persona]
     profesor = request.GET.get("profesor", "")
     consulta = request.GET.get("q", "")
@@ -189,6 +208,25 @@ def filtros_admin(request, fichas, filas, actor):
     return {"profesor": profesor, "q": consulta, "titulacion": titulacion, "planes": planes}, visibles
 
 
+def filtrar_ubicaciones(visibles, agrupaciones, aula, escuela):
+    terminos = texto_busqueda(aula).split()
+    if not terminos and not escuela:
+        return {fila.clave for fila in visibles}
+    referencia = configuracion_general().centro_referencia_id
+
+    def coincide(nombre, centro):
+        centro = centro or referencia
+        if escuela == "no-referencia":
+            return centro != referencia and coincide_busqueda(nombre, terminos)
+        return (not escuela or escuela == centro) and coincide_busqueda(nombre, terminos)
+
+    # La ubicación común corresponde a todos los miembros, incluso al filtrar por titulación.
+    comunes = {fila.clave for grupo in agrupaciones.values()
+               if grupo.fusion and coincide(grupo.aula, grupo.centro_id) for fila in grupo.miembros}
+    return {fila.clave for fila in visibles if fila.clave in comunes or
+            coincide(fila.clase.aula if fila.clase else "", fila.clase.centro_id if fila.clase else None)}
+
+
 def periodo_compatible(periodo, es_fusion):
     return "A-I" if es_fusion and periodo in {"A", "I"} else periodo
 
@@ -200,7 +238,7 @@ def comunes(filas, *, es_fusion=False):
         raise ValidationError("Las asignaturas deben tener la misma persona coordinadora.")
 
 
-def consolidar(curso, clases, aula, nombre):
+def consolidar(curso, clases, aula, centro_id, nombre):
     con_prevision = [clase for clase in clases if clase.horas.exists() or clase.subgrupos]
     if len(con_prevision) > 1:
         raise ValidationError("Hay varias declaraciones. Deja las horas y los desdobles en un solo grupo antes de unirlos desde el inicio.")
@@ -209,8 +247,10 @@ def consolidar(curso, clases, aula, nombre):
     curso.ultima_union += 1
     curso.save(update_fields=["ultima_union"])
     destino.nombre_union = f"{nombre} union-{curso.ultima_union:02d}"
-    destino.aula = destino.aula if aula is None else aula
-    destino.save(update_fields=["aula", "nombre_union"])
+    if aula is not None or centro_id:
+        destino.aula = aula or ""
+        destino.centro_id = centro_id
+    destino.save(update_fields=["aula", "centro", "nombre_union"])
     MatriculaEnClase.objects.filter(clase__in=origenes).update(clase=destino)
     GrupoClase.objects.filter(pk__in=[clase.pk for clase in origenes]).delete()
     validar_carga(curso, [destino.pk])
@@ -219,7 +259,8 @@ def consolidar(curso, clases, aula, nombre):
 
 def enlazar_fusion(clases, destino, semana, aula):
     FusionDeClase.objects.bulk_create([
-        FusionDeClase(origen=clase, destino=destino, semana=semana, aula=aula) for clase in clases if clase != destino
+        FusionDeClase(origen=clase, destino=destino, semana=semana, aula=aula,
+                      centro_id=destino.centro_id) for clase in clases if clase != destino
     ])
 
 
@@ -231,7 +272,7 @@ def crear_agrupacion(curso, actor, filas, semana, *, destino_clave=None, aula=No
     clases = [fila.materializar(curso) for fila in filas]
     if desde_inicio:
         primera = filas[0].matriculas[0]
-        destino = consolidar(curso, clases, clases[0].aula or None, primera.asignatura.nombre)
+        destino = consolidar(curso, clases, clases[0].aula or None, clases[0].centro_id, primera.asignatura.nombre)
     else:
         destino = next((clase for fila, clase in zip(filas, clases) if fila.clave == destino_clave), clases[0])
         aula = destino.aula if aula is None else aula
@@ -249,7 +290,8 @@ def separar_matriculas(curso, fila, *, conservar_aula):
     clases = [clase]
     for matricula in fila.matriculas[1:]:
         nueva = GrupoClase.objects.create(curso=curso, periodo=matricula.periodo,
-                                         aula=clase.aula if conservar_aula else "")
+                                         aula=clase.aula if conservar_aula else "",
+                                         centro_id=clase.centro_id if conservar_aula else None)
         MatriculaEnClase.objects.filter(pk=matricula.pk).update(clase=nueva)
         clases.append(nueva)
     return clases
@@ -279,7 +321,8 @@ def cambiar_agrupacion(curso, actor, agrupacion, semana):
     elif agrupacion.fusion:
         comunes(agrupacion.miembros)
         FusionDeClase.objects.filter(destino=clase).delete()
-        clase = consolidar(curso, [f.clase for f in agrupacion.miembros], aula, fila.matriculas[0].asignatura.nombre)
+        clase = consolidar(curso, [f.clase for f in agrupacion.miembros], aula, agrupacion.centro_id,
+                           fila.matriculas[0].asignatura.nombre)
     else:
         clases = separar_matriculas(curso, fila, conservar_aula=False)
         enlazar_fusion(clases, clase, semana, aula)
@@ -288,19 +331,8 @@ def cambiar_agrupacion(curso, actor, agrupacion, semana):
             semana_anterior=agrupacion.semana, semana=semana)
 
 
-def guardar_aula(curso, actor, fila, aula):
-    if not aula and fila.fusionada:
-        raise ValidationError("Una clase fusionada debe conservar un aula.")
-    if not fila.clase and not aula:
-        return
-    clase = fila.materializar(curso)
-    anterior = clase.aula
-    if anterior != aula:
-        if anterior:
-            FusionDeClase.objects.filter(destino=clase, aula="").update(aula=anterior)
-        clase.aula = aula
-        clase.save(update_fields=["aula"])
-        auditar(actor, actor, "guardar_aula_clase", curso=str(curso), clase_docente=clase.pk, antes=anterior, aula=aula)
+def guardar_aula(curso, actor, fila, aula, centro_id):
+    guardar_ubicacion(curso, actor, fila.materializar(curso), aula, centro_id)
 
 
 def deshacer(request, curso, actor, fila, es_fusion, volver):
@@ -374,10 +406,10 @@ def pantalla(request, curso, actor, es_fusion):
     if not acceso_carga_docente(actor, curso):
         raise PermissionDenied
     editables = curso.fase.periodos_editables_docencia(actor)
-    fichas = list(fichas_con_coordinacion(curso))
+    fichas = list(asignaturas_de_carga(curso, actor))
     filas = filas_ordenadas(curso, fichas, actor, editables)
     ruta = reverse("agrupaciones_docentes")
-    consultar = {k: v for k, v in request.GET.items() if k in {"q", "profesor", "titulacion", "asignatura"} and v}
+    consultar = {k: v for k, v in request.GET.items() if k in {"q", "profesor", "titulacion", "asignatura", "aula", "escuela"} and v}
     volver = reverse("fusionar_clases") if es_fusion and request.method == "POST" else ruta
     if consultar:
         volver += f"?{urlencode(consultar)}"
@@ -398,7 +430,9 @@ def pantalla(request, curso, actor, es_fusion):
         else:
             return redirect(volver)
     filtros, visibles = filtros_admin(request, fichas, filas, actor)
-    claves_visibles = {fila.clave for fila in visibles}
+    aula = request.GET.get("aula", "")
+    escuela = request.GET.get("escuela", "")
+    claves_visibles = filtrar_ubicaciones(visibles, agrupaciones, aula, escuela)
     hijos = {origen.clase.pk for g in agrupaciones.values() for origen in g.origenes}
     tabla = []
     for fila in filas:
@@ -413,7 +447,8 @@ def pantalla(request, curso, actor, es_fusion):
         ) if grupo and grupo.reagrupable else None
         tabla.append((fila, grupo, visible, form, editar))
     return render(request, "personas/aulas_clase.html", {
-        **filtros, "tabla": tabla, "ruta": ruta, "volver": volver, "error": error,
+        "centros": list(EscuelaUPM.objects.values_list("codigo", flat=True)),
+        **filtros, "aula": aula, "escuela": escuela, "tabla": tabla, "ruta": ruta, "volver": volver, "error": error,
         "form_fusion": HorarioAgrupacionForm(request.POST if error and request.POST.get("accion") == "agrupar" else None),
         "puede_agrupar": any(visible and fila.agrupable and not fila.fusionada for fila, _, visible, _, _ in tabla),
         "es_administracion": actor.administra, "hay_visibles": any(visible for _, _, visible, _, _ in tabla),
@@ -447,28 +482,24 @@ def guardar(request, curso, actor, filas, agrupaciones, volver):
             cambiar_agrupacion(curso, actor, grupo, semana_solicitada(request, prefix=f"editar-{grupo.destino.clase.pk}"))
             messages.success(request, "Agrupación guardada.")
         else:
-            form = AulaForm({"aula": request.POST.get(f"aula-comun-{clave}", "")})
-            if not form.is_valid():
-                raise ValidationError(form.errors.as_data()["aula"])
-            aula = form.cleaned_data["aula"]
+            aula, centro = ubicacion_solicitada(request, f"comun-{clave}", grupo.centro_id)
             if grupo.fusion:
                 if not aula:
                     raise ValidationError("Indica el aula común de la fusión.")
-                FusionDeClase.objects.filter(destino=grupo.destino.clase).update(aula=aula)
+                FusionDeClase.objects.filter(destino=grupo.destino.clase).update(aula=aula, centro_id=centro)
                 auditar(actor, actor, "guardar_aula_fusion", curso=str(curso), clase_docente=grupo.destino.clase.pk,
-                        aula=aula, antes=grupo.aula)
+                        aula=aula, antes=grupo.aula, centro=centro, centro_anterior=grupo.centro_id)
             else:
-                guardar_aula(curso, actor, grupo.destino, aula)
+                guardar_aula(curso, actor, grupo.destino, aula, centro)
             messages.success(request, "Aula guardada.")
         return None
     clave = request.POST.get("guardar_aula")
     if clave:
         if clave not in elegibles:
             raise PermissionDenied
-        form = AulaForm({"aula": request.POST.get(f"aula-{clave}", "")})
-        if not form.is_valid():
-            raise ValidationError(form.errors.as_data()["aula"])
-        guardar_aula(curso, actor, elegibles[clave], form.cleaned_data["aula"])
+        fila = elegibles[clave]
+        aula, centro = ubicacion_solicitada(request, clave, fila.clase.centro_id if fila.clase else None)
+        guardar_aula(curso, actor, fila, aula, centro)
         messages.success(request, "Aula guardada.")
         return None
     accion = request.POST.get("accion")

@@ -15,6 +15,7 @@ from django.views.decorators.http import require_http_methods
 from .cursos import bloquear_curso, exigir_curso_actual
 from .ediciones import avisar_edicion_interrumpida, fase_del_formulario, identificador_edicion
 from .horarios import duracion, total_minutos
+from .listados import coincide_busqueda, texto_busqueda
 from .models import Curso, Persona, Tutoria, VersionHorario
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente
@@ -120,28 +121,41 @@ def tutorias(request, pk=None, listado=False):
     consulta = actor.administra or (actor.colectivo == Persona.Colectivo.PROFESORADO and curso.fase.ver_tutorias)
     if (listado or pk is not None) and not consulta:
         raise PermissionDenied
+    permite_fecha = curso.fase.historial_tutorias_admin if actor.administra else curso.fase.historial_tutorias
     fecha = None
-    if request.GET.get("fecha"):
+    if request.GET.get("fecha") and request.method != "GET":
+        raise PermissionDenied
+    if permite_fecha and request.GET.get("fecha"):
         try:
             fecha = date.fromisoformat(request.GET["fecha"])
         except ValueError:
             raise PermissionDenied
-        if fecha > timezone.localdate() or request.method != "GET":
+        if fecha > timezone.localdate():
             raise PermissionDenied
     historico = horarios_en_fecha(curso, fecha)
-    contexto = {"fecha": fecha, "hoy": timezone.localdate(), "consulta": consulta}
+    q = request.GET.get("q", "").strip()
+    horas = request.GET.get("horas", "")
+    contexto = {"fecha": fecha, "hoy": timezone.localdate(), "consulta": consulta,
+                "permite_fecha": permite_fecha, "q": q, "horas": horas}
     if listado or (actor.administra and pk is None):
         if request.method == "POST":
             raise PermissionDenied
         docentes = profesorado_activo().prefetch_related(Prefetch(
             "tutoria_set", queryset=Tutoria.objects.filter(curso=curso), to_attr="tutorias_del_curso",
         ))
+        terminos = texto_busqueda(q).split()
         filas = []
         for docente in docentes:
+            if terminos and not coincide_busqueda(docente.get_full_name(), terminos):
+                continue
             docente.tutorias_del_curso = historico.get(docente.pk, docente.tutorias_del_curso)
             total = total_minutos(docente.tutorias_del_curso)
             previstas = docente.horas_tutorias_en(fecha or timezone.localdate())
-            filas.append((docente, previstas, duracion(total), total != previstas * 60))
+            diferencia = total - previstas * 60
+            if (horas == "cero" and total != 0 or horas == "menos" and diferencia >= 0
+                    or horas == "mas" and diferencia <= 0 or horas == "distintas" and diferencia == 0):
+                continue
+            filas.append((docente, previstas, duracion(total), diferencia != 0))
         return render(request, "personas/tutorias_listado.html", {**contexto, "filas": filas})
 
     if pk is not None and not actor.administra and request.method == "POST":

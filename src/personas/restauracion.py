@@ -9,14 +9,14 @@ from django.db.models import Count, F
 
 from . import models as m
 from .apiupm import ErrorApiUPM, validar_endpoint
-from .copias import (ErrorCopia, PERMISOS_ANUALES_ANTERIORES, PERMISOS_API_ANTERIORES, PERMISOS_AUTORIZACIONES, UMBRALES_GRUPOS,
+from .copias import (ErrorCopia, REDUCCIONES_V23, PERMISOS_ANUALES_ANTERIORES, PERMISOS_API_ANTERIORES, PERMISOS_AUTORIZACIONES, UMBRALES_GRUPOS,
                      auditoria_general, prefijo)
 from .cursos import borrar_datos_curso
 from .fases_por_defecto import FASES_POR_DEFECTO
 from .seguridad import auditar
 
 
-NATURALES = (m.Area, m.Cargo, m.FaseCurso, m.EscuelaUPM, m.DepartamentoCatalogo)
+NATURALES = (m.Area, m.Cargo, m.FaseCurso, m.CampusUPM, m.EscuelaUPM, m.DepartamentoCatalogo)
 
 
 def referencia(mapa, valor, modelo):
@@ -73,7 +73,12 @@ def insertar(modelo, fila, mapas):
 
 def cargar_catalogo(modelo, filas, *, retirar=True):
     clave = modelo._meta.pk.attname
-    valores = [preparar(modelo, fila, {}) for fila in filas]
+    mapas = {}
+    if modelo is m.EscuelaUPM:
+        mapas[m.CampusUPM] = {pk: pk for pk in m.CampusUPM.objects.values_list("pk", flat=True)}
+    if modelo is m.ConfiguracionGeneral:
+        mapas[m.EscuelaUPM] = {pk: pk for pk in m.EscuelaUPM.objects.values_list("pk", flat=True)}
+    valores = [preparar(modelo, fila, mapas) for fila in filas]
     claves = {fila[clave] for fila in valores}
     if len(claves) != len(valores):
         raise ErrorCopia(f"Hay claves repetidas en {modelo._meta.verbose_name_plural}.")
@@ -105,7 +110,8 @@ def categorias_de_copia(filas):
         datos = preparar(m.Categoria, fila, {})
         ids.add(datos["id"])
         nombres.add(datos["nombre"])
-        m.Categoria.objects.get_or_create(nombre=datos["nombre"])
+        m.Categoria.objects.update_or_create(nombre=datos["nombre"], defaults={
+            k: v for k, v in datos.items() if k in ("maximo", "tras_dos")})
     if len(ids) != len(filas) or len(nombres) != len(filas):
         raise ErrorCopia("Hay categorías repetidas en la copia.")
     return nombres
@@ -182,13 +188,15 @@ def restaurar_comunes(personal, admin, figuras):
     if admin is not None:
         m.Nombramiento.objects.all().delete()
         categorias = categorias_de_copia(admin["categorias"])
+        if "campus_upm" in admin:
+            cargar_catalogo(m.CampusUPM, admin["campus_upm"], retirar=False)
+        if "escuelas_upm" in admin:
+            cargar_catalogo(m.EscuelaUPM, admin["escuelas_upm"], retirar=False)
         for clave, modelo in (("areas", m.Area), ("cargos", m.Cargo), ("fases", m.FaseCurso),
                              ("tipos_asignatura", m.TipoAsignatura), ("departamentos", m.DepartamentoCatalogo),
                              ("general", m.ConfiguracionGeneral), ("apiupm", m.ConfiguracionApiUPM)):
             # Las áreas de las fichas que se van a reemplazar se retiran tras reasignarlas.
             cargar_catalogo(modelo, admin[clave], retirar=modelo not in (m.Area, m.DepartamentoCatalogo))
-        if "escuelas_upm" in admin:
-            cargar_catalogo(m.EscuelaUPM, admin["escuelas_upm"], retirar=False)
         auditoria_general().delete()
         m.Responsabilidad.objects.update(titular=None)
     if personal is not None:
@@ -210,7 +218,7 @@ def restaurar_comunes(personal, admin, figuras):
     from .historial import aplicar_relevos, directivos_pendientes, validar_cadena
     if admin and "nombramientos" in admin:
         for rol in m.Responsabilidad.objects.all():
-            if rol.titular_id or m.Nombramiento.objects.filter(cargo_id=rol.pk).exists():
+            if rol.titular_id or m.Nombramiento.objects.filter(mandato=True, cargo_id=rol.pk).exists():
                 validar_cadena(rol.pk)
         aplicar_relevos()
     if directivos_pendientes().exclude(persona__is_active=True, persona__colectivo="pdi").exists():
@@ -222,6 +230,11 @@ def restaurar_comunes(personal, admin, figuras):
 def comunes_de_copia(copia, documentos):
     personal = documentos["personal.json"]["personas"] if copia.alcance.personal else None
     admin = documentos.get("administracion.json")
+    if admin and "escuelas_upm" in admin and copia.manifiesto["version"] < 24:
+        from .campus_inicial import CAMPUS, CENTROS
+        admin = {**admin, "campus_upm": [{"codigo": k, "nombre": v} for k, v in CAMPUS.items()],
+                 "escuelas_upm": [{**fila, "campus_id": CENTROS.get(fila["codigo"])}
+                                  for fila in admin["escuelas_upm"]]}
     if admin is not None and copia.manifiesto["version"] < 3:
         general = m.ConfiguracionGeneral(pk=1)
         configuracion = next((fila for fila in admin["apiupm"] if fila["id"] == 1), None)
@@ -263,6 +276,23 @@ def comunes_de_copia(copia, documentos):
     if admin is not None and copia.manifiesto["version"] < 17:
         for fase in admin["fases"]:
             fase["ver_tutorias"] = fase["codigo"] != m.FaseCurso.EDICION_INICIAL
+    if admin is not None and copia.manifiesto["version"] < 19:
+        for fase in admin["fases"]:
+            fase.update(historial_tutorias=False, historial_tutorias_admin=True)
+    if admin is not None and copia.manifiesto["version"] < 20:
+        for general in admin["general"]:
+            general["centro_referencia_id"] = "ETSIINF"
+    if admin is not None and copia.manifiesto["version"] < 21:
+        for fase in admin["fases"]:
+            fase["ver_tft"] = False
+        for general in admin["general"]:
+            general["modalidad_tft"] = "upm"
+    if admin is not None and copia.manifiesto["version"] < 22:
+        for fila in admin.get("nombramientos", []):
+            fila["mandato"] = fila["cargo_id"] in m.Responsabilidad.Tipo.values
+    if admin is not None and copia.manifiesto["version"] < 23:
+        for general in admin["general"]:
+            general.update(dict.fromkeys(REDUCCIONES_V23, True))
     return personal, admin
 
 
@@ -286,6 +316,8 @@ def ajustar_propuesta(fila, mapas):
 def ajustar_auditoria(fila, mapas):
     detalle = dict(fila["detalle"])
     tipos = {"propuesta": m.CambioTribunal, "tribunal": m.Tribunal, "docente": m.DocenteCurso, "clase_docente": m.GrupoClase}
+    if fila["accion"] == "coordinador_prevision":
+        tipos.update(asignatura=m.Asignatura, anterior=m.DocenteCurso, nuevo=m.DocenteCurso)
     if fila["accion"] == "guardar_carga_docente":
         tipos["asignatura"] = m.Asignatura
     if detalle.get("tipo") == "asignaturas":
@@ -320,12 +352,14 @@ def restaurar_curso(anio, documentos, comunes):
     solicitudes = documentos.get(ruta + "colaboraciones-y-venias.json", {}).get("solicitudes", [])
     carga = documentos.get(ruta + "carga-docente.json", {})
     tablas = (
+        (m.Trabajo, documentos.get(ruta + "trabajos.json", {}).get("trabajos", [])),
         (m.Titulacion, catalogo["titulaciones"]),
+        (m.DocenteCurso, tribunales["docentes"]),
         (m.Asignatura, [{campo: valor for campo, valor in fila.items() if campo != "grupos_docencia"}
                         for fila in catalogo["asignaturas"]]),
         (m.VersionHorario, documentos[ruta + "tutorias.json"].get("versiones", [])),
         (m.CargoAnual, admin["cargos"]), (m.Tutoria, documentos[ruta + "tutorias.json"]["tutorias"]),
-        (m.DocenteCurso, tribunales["docentes"]), (m.Tribunal, tribunales["tribunales"]),
+        (m.Tribunal, tribunales["tribunales"]),
         (m.MiembroComision, tribunales["comision"]), (m.CambioTribunal, tribunales["propuestas"]),
         (m.SolicitudDocente, solicitudes),
         (m.GrupoClase, carga.get("clases", [])), (m.MatriculaEnClase, carga.get("matriculas", [])),
@@ -376,6 +410,10 @@ def restaurar(copia, documentos, actor):
         mapas = mapas_vigentes()
         if personal is not None or admin is not None:
             mapas = restaurar_comunes(personal, admin, documentos.get("personal.json", {}).get("figuras"))
+        if admin is not None and copia.manifiesto["version"] < 21:
+            from .mead_catalogo import inicializar
+            inicializar(m.Categoria, m.Cargo)
+            mapas = mapas_vigentes()
         for anio in alcance.cursos:
             restaurar_curso(anio, documentos, mapas)
         if admin is not None:
@@ -383,10 +421,13 @@ def restaurar(copia, documentos, actor):
                 from django.apps import apps
                 from .historial_inicial import iniciar_cargos
                 iniciar_cargos(apps)
+                m.Nombramiento.objects.filter(cargo_id__in=m.Responsabilidad.Tipo.values).update(mandato=True)
             if copia.manifiesto["version"] >= 12:
                 m.DepartamentoCatalogo.objects.exclude(pk__in=[fila["codigo"] for fila in admin["departamentos"]]).delete()
             if "escuelas_upm" in admin:
                 m.EscuelaUPM.objects.exclude(pk__in=[fila["codigo"] for fila in admin["escuelas_upm"]]).delete()
+            if "campus_upm" in admin:
+                m.CampusUPM.objects.exclude(pk__in=[fila["codigo"] for fila in admin["campus_upm"]]).delete()
         responsable = m.Persona.objects.filter(email=email).first()
         if responsable:
             auditar(responsable, responsable, "restaurar_backup", alcance=alcance.datos(), archivo=copia.nombre)

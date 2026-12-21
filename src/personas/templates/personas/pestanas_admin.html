@@ -1,6 +1,7 @@
 <nav class="pestanas" aria-label="Administración">
   {% if user.dirige %}<a href="{% url 'configurar_fases' %}"{% if pestana_admin == 'fases' %} aria-current="page"{% endif %}>Fases</a>{% endif %}
   <a href="{% url 'gestion_cursos' %}"{% if pestana_admin == 'cursos' %} aria-current="page"{% endif %}>Gestión de cursos</a>
+  <a href="{% url 'capacidad' %}"{% if pestana_admin == 'capacidad' %} aria-current="page"{% endif %}>Capacidad docente</a>
   <a href="{% url 'valores_formularios' %}"{% if pestana_admin == 'valores' %} aria-current="page"{% endif %}>Valores de formularios</a>
   <a href="{% url 'configurar_general' %}"{% if pestana_admin == 'general' %} aria-current="page"{% endif %}>General</a>
   {% if user.dirige %}<a href="{% url 'cuentas' %}"{% if pestana_admin == 'accesos' %} aria-current="page"{% endif %}>Accesos</a>{% endif %}

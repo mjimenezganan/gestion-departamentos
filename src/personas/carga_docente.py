@@ -23,7 +23,7 @@ from .cursos import acceso_carga_docente, asignaturas_de_carga, bloquear_curso, 
 from .ediciones import avisar_edicion_interrumpida, fase_del_formulario, identificador_edicion
 from .grupos_matricula import claves_grupos_computables
 from .listados import coincide_busqueda, texto_busqueda, url_con_filtros
-from .models import Asignatura, Auditoria, DepartamentoCatalogo, DocenteCurso, FaseCurso, GrupoClase, HorasDeClase, MatriculaEnClase, Persona, SolicitudDocente
+from .models import Asignatura, Auditoria, DepartamentoCatalogo, DocenteCurso, EscuelaUPM, FaseCurso, FusionDeClase, GrupoClase, HorasDeClase, MatriculaEnClase, Persona, SolicitudDocente
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente, exigir_admin
 
@@ -62,8 +62,7 @@ class PrevisionAsignatura:
 
     @property
     def detalle_coordinador(self):
-        tribunal = getattr(self.ficha, "tribunal", None)
-        docente = tribunal.coordinador if tribunal else None
+        docente = self.ficha.coordinador_carga
         if not docente:
             return "Sin coordinador asignado"
         correo = docente.persona.email if docente.persona_id else ""
@@ -218,7 +217,8 @@ def pantalla_asignatura(request, curso, actor, pk):
             raise PermissionDenied
         raise Http404
     clases = list(clases_del_curso(curso))
-    grupos = [contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases,
+    ubicaciones = opciones_ubicacion()
+    grupos = [contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases, ubicaciones,
                             post=request.POST if es_post else None, en_asignatura=True)
               for periodo, codigo, clase in grupos_de_asignatura(ficha, clases)]
     editables = [grupo for grupo in grupos if grupo["form"]]
@@ -326,14 +326,17 @@ MAX_SUBGRUPOS = 5
 
 
 class DatosDeClaseForm(forms.Form):
+    aula = forms.CharField(label="Aula", max_length=100, required=False)
+    centro = forms.ChoiceField(label="Escuela", required=False)
     desdoblar = forms.BooleanField(label="Dividir alguna sesión en subgrupos más pequeños", required=False,
                                    widget=forms.CheckboxInput(attrs={"data-desdoblar": True}))
     subgrupos = forms.TypedChoiceField(label="Subgrupos", coerce=int, required=False,
                                       widget=forms.Select(attrs={"data-numero-subgrupos": True}))
     version = forms.CharField(widget=forms.HiddenInput)
 
-    def __init__(self, *args, existentes, **kwargs):
+    def __init__(self, *args, existentes, centros, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["centro"].choices = [(codigo, codigo) for codigo in centros]
         self.fields["subgrupos"].choices = [(n, n) for n in range(2, MAX_SUBGRUPOS + 1)]
         if existentes > MAX_SUBGRUPOS:
             self.fields["subgrupos"].choices += [(existentes, existentes)]
@@ -343,6 +346,11 @@ class DatosDeClaseForm(forms.Form):
 
     def clean(self):
         datos = super().clean()
+        if self.add_prefix("aula") not in self.data:
+            datos["aula"] = self.initial["aula"]
+        # Una referencia implícita sin aula no debe crear grupos vacíos al guardar la asignatura.
+        if not datos.get("aula") and datos.get("centro") == self.initial["centro"] and not self.initial["aula"]:
+            datos["centro"] = None
         if not datos.get("desdoblar"):
             datos["subgrupos"] = 0
         elif not datos.get("subgrupos") and not self.has_error("subgrupos"):
@@ -403,6 +411,8 @@ def docentes_del_grupo(curso, fichas, clase):
     candidatos = DocenteCurso.objects.filter(curso=curso).select_related("persona")
     ids_autorizados = {fila["beneficiario_id"] for fila in autorizados}
     opciones = defaultdict(list)
+    if any(not ficha.coordinada for ficha in fichas):
+        candidatos = candidatos.filter(tipo=DocenteCurso.Tipo.INTERNO, persona__isnull=False)
     for docente in candidatos:
         disponible = docente.activo and (docente.persona is None or docente.persona.is_active)
         if docente.tipo == DocenteCurso.Tipo.INTERNO:
@@ -418,10 +428,10 @@ def docentes_del_grupo(curso, fichas, clase):
 def estado_clase(clase):
     filas = list(clase.horas.order_by("pk").values_list("docente_id", "subgrupo", "horas")) if clase.pk else []
     grupos = list(clase.matriculas.order_by("pk").values_list("asignatura_id", "periodo", "codigo")) if clase.pk else []
-    entrantes = sorted((f.origen_id, f.semana, f.aula) for f in clase.fusiones_entrantes.all()) if clase.pk else []
+    entrantes = sorted((f.origen_id, f.semana, f.aula, f.centro_id) for f in clase.fusiones_entrantes.all()) if clase.pk else []
     saliente = getattr(clase, "fusion_saliente", None)
-    return clase.aula, clase.subgrupos, str(clase.horas_subgrupo), filas, grupos, entrantes, (
-        (saliente.destino_id, saliente.semana, saliente.aula) if saliente else None
+    return clase.aula, clase.centro_id, clase.subgrupos, str(clase.horas_subgrupo), filas, grupos, entrantes, (
+        (saliente.destino_id, saliente.semana, saliente.aula, saliente.centro_id) if saliente else None
     )
 
 
@@ -431,9 +441,24 @@ def huella_clase(clase):
 
 def resumen_auditoria(clase):
     return {
-        "aula": clase.aula, "subgrupos": clase.subgrupos, "horas_subgrupo": str(clase.horas_subgrupo),
+        "aula": clase.aula, "centro": clase.centro_id, "subgrupos": clase.subgrupos, "horas_subgrupo": str(clase.horas_subgrupo),
         "docencia": [{"nombre": str(f.docente), "subgrupo": f.subgrupo, "horas": str(f.horas)} for f in clase.horas.all()],
     }
+
+
+def guardar_ubicacion(curso, actor, clase, aula, centro_id):
+    if (clase.aula, clase.centro_id) == (aula, centro_id):
+        return
+    if not aula and (hasattr(clase, "fusion_saliente") or clase.fusiones_entrantes.exists()):
+        raise ValidationError("Una clase fusionada debe conservar un aula.")
+    anterior, centro_anterior = clase.aula, clase.centro_id
+    if anterior:
+        FusionDeClase.objects.filter(destino=clase, aula="").update(aula=anterior)
+    clase.aula = aula
+    clase.centro_id = centro_id
+    clase.save(update_fields=["aula", "centro"])
+    auditar(actor, actor, "guardar_aula_clase", curso=str(curso), clase_docente=clase.pk,
+            antes=anterior, aula=aula, centro_anterior=centro_anterior, centro=centro_id)
 
 
 def guardar_clase(curso, actor, ficha, clase, datos, filas, periodo, codigo):
@@ -448,11 +473,17 @@ def guardar_clase(curso, actor, ficha, clase, datos, filas, periodo, codigo):
         horas[indice] += fila["horas"]
     anteriores = {(f.docente_id, f.subgrupo): f.horas for f in clase.horas.all()} if clase.pk else {}
     nuevas = {(f["docente"], f["subgrupo"]): f["horas"] for f in filas}
-    if anteriores == nuevas and clase.subgrupos == subgrupos:
+    cambia_carga = anteriores != nuevas or clase.subgrupos != subgrupos
+    aula = datos.get("aula", clase.aula)
+    centro = datos.get("centro") or clase.centro_id
+    if not cambia_carga and (aula, centro) == (clase.aula, clase.centro_id):
         return None
     if not clase.pk:
         clase = materializar(curso, ficha, periodo, codigo)
     anterior = resumen_auditoria(clase)
+    guardar_ubicacion(curso, actor, clase, aula, centro)
+    if not cambia_carga:
+        return None
     clase.subgrupos = subgrupos
     media_subgrupo = media_horas([horas[i] for i in range(1, subgrupos + 1)]).quantize(Decimal("0.01"))
     clase.horas_subgrupo = min(media_subgrupo, Decimal("99999.99"))
@@ -494,7 +525,7 @@ def pantalla_grupo(request, curso, actor, pk, periodo, codigo):
     clase = next((c for c in clases if any(
         m.asignatura_id == ficha.pk and (m.periodo, m.codigo) == (periodo, codigo) for m in c.matriculas.all()
     )), GrupoClase(curso=curso, periodo=periodo))
-    bloque = contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases,
+    bloque = contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases, opciones_ubicacion(),
                             post=request.POST if es_post else None)
     if es_post:
         destino = reverse("carga_asignatura", args=[pk])
@@ -523,12 +554,16 @@ def identificador_grupo(periodo, codigo):
     return "grupo-" + sha256(f"{periodo}:{codigo}".encode()).hexdigest()[:16]
 
 
-def contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases, *, post=None, en_asignatura=False):
+def opciones_ubicacion():
+    return list(EscuelaUPM.objects.values_list("pk", flat=True)), configuracion_general().centro_referencia_id
+
+
+def contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases, ubicaciones, *, post=None, en_asignatura=False):
     clase = clase or GrupoClase(curso=curso, periodo=periodo)
     grupo_id = identificador_grupo(periodo, codigo)
     miembros = list(clase.matriculas.all()) if clase.pk else []
     fichas = {m.asignatura for m in miembros} or {ficha}
-    editar = ficha.reporte_docencia_habilitado and (
+    editar = all(f.coordinada or f.admite_prevision for f in fichas) and ficha.reporte_docencia_habilitado and (
         esta_editable(clase, actor, curso) if clase.pk else periodo in curso.fase.periodos_editables_docencia(actor)
     )
     form = profesorado = None
@@ -536,7 +571,9 @@ def contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases, *, post=
         auto_id = f"{grupo_id}-%s"
         opciones = docentes_del_grupo(curso, fichas, clase)
         prefijo = grupo_id if en_asignatura else None
-        form = DatosDeClaseForm(post, prefix=prefijo, auto_id=auto_id, existentes=clase.subgrupos, initial={
+        centros, referencia = ubicaciones
+        form = DatosDeClaseForm(post, prefix=prefijo, auto_id=auto_id, existentes=clase.subgrupos, centros=centros, initial={
+            "aula": clase.aula, "centro": clase.centro_id or referencia,
             "desdoblar": bool(clase.subgrupos), "subgrupos": clase.subgrupos or 2, "version": huella_clase(clase),
         })
         inicial = {}
@@ -563,7 +600,7 @@ def contexto_grupo(curso, actor, ficha, periodo, codigo, clase, clases, *, post=
         historial = Auditoria.objects.filter(detalle__curso=str(curso), detalle__clase_docente=clase.pk,
                                              accion="guardar_carga_docente").select_related("actor").order_by("-fecha")[:20]
     return {
-        "clase": clase, "codigo": codigo, "miembros": miembros, "periodo": periodo, "grupo_id": grupo_id,
+        "centros": ubicaciones[0], "clase": clase, "codigo": codigo, "miembros": miembros, "periodo": periodo, "grupo_id": grupo_id,
         "fusion_entrante": next(iter(clase.fusiones_entrantes.all()), None) if clase.pk else None,
         "comunes": comunes, "pequenas": pequenas, "compartidas": compartidas, "total": total,
         "horas_por_ects": total / ficha.ects if ficha.ects else None,

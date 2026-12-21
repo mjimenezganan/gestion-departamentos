@@ -49,10 +49,11 @@
                 {% if user.administra %}<a href="{% url 'directorio' %}">Personal del Departamento</a>{% else %}<a href="{% url 'mi_ficha' %}">Mi ficha</a>{% if user.colectivo == 'pdi' %}<a href="{% url 'profesorado' %}">Profesorado</a>{% endif %}{% endif %}
                 {% if mostrar_tutorias %}<a href="{% url 'tutorias' %}">Horarios de tutorías</a>{% if not user.administra and curso_actual.fase.ver_tutorias %}<a href="{% url 'horarios' %}">Tutorías del profesorado</a>{% endif %}{% endif %}
               </div></details>
-              {% if mostrar_catalogo or mostrar_tribunales or mostrar_autorizaciones or mostrar_carga_docente %}<details class="menu-grupo"><summary{% if seccion == "docencia" %} aria-current="true"{% endif %}>Docencia</summary><div>
+              {% if mostrar_catalogo or mostrar_tribunales or mostrar_autorizaciones or mostrar_carga_docente or mostrar_tft %}<details class="menu-grupo"><summary{% if seccion == "docencia" %} aria-current="true"{% endif %}>Docencia</summary><div>
                 {% if mostrar_catalogo %}<a href="{% url 'catalogo_docente' %}">Asignaturas y Titulaciones</a>{% endif %}
                 {% if mostrar_tribunales %}<a href="{% url 'tribunales' %}">Coordinadores y Tribunales</a>{% endif %}
                 {% if mostrar_autorizaciones %}<a href="{% url 'colaboraciones' %}">Colaboraciones y Venias</a>{% endif %}
+                {% if mostrar_tft %}<a href="{% url 'trabajos' %}">TFTs y tesis</a>{% endif %}
                 {% if mostrar_carga_docente %}<a href="{% url 'agrupaciones_docentes' %}">Carga docente</a>{% endif %}
               </div></details>{% endif %}
               {% if user.administra %}<a class="menu-directo"{% if seccion == "administracion" %} aria-current="true"{% endif %} href="{% url 'administracion' %}">Administración</a>{% endif %}

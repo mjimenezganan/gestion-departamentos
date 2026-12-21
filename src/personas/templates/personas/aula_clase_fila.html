@@ -4,7 +4,7 @@
   {% endif %}</td>
   <th scope="row">
     {% if es_administracion and not asignatura and not fila.unida and fila.coordinador %}
-      <a class="nombre-grupo" href="{{ ruta }}?asignatura={{ fila.matriculas.0.asignatura_id }}" title="{{ fila.nombre }} · Ver asignaturas de la misma coordinación">{{ fila.nombre }}</a>
+      <a class="nombre-grupo" href="{{ ruta }}{% querystring asignatura=fila.matriculas.0.asignatura_id %}" title="{{ fila.nombre }} · Ver asignaturas de la misma coordinación">{{ fila.nombre }}</a>
     {% else %}<span class="nombre-grupo" title="{{ fila.nombre }}">{{ fila.nombre }}</span>{% endif %}
   </th>
   <td>{% if not fila.unida %}{{ fila.matriculas.0.asignatura.titulacion.codigo }}{% endif %}</td>
@@ -12,7 +12,8 @@
   <td><div class="acciones-aula">
     {% if fila.editable %}
       <input type="text" name="aula-{{ fila.clave }}" maxlength="100" value="{{ fila.clase.aula }}" aria-label="Aula de {{ fila.nombre }} · {{ fila.periodo }}">
+      {% include 'personas/centro_aula.html' with centro=fila.clase.centro_id nombre=fila.nombre editable=fila.editable %}
       <button class="boton boton-icono" name="guardar_aula" value="{{ fila.clave }}" title="Guardar aula" aria-label="Guardar aula">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
-    {% else %}<span class="nombre-grupo" title="{{ fila.clase.aula }}">{{ fila.clase.aula|default:"—" }}</span>{% endif %}
+    {% else %}<span class="nombre-grupo" title="{{ fila.clase.aula }}">{{ fila.clase.aula|default:"—" }}</span>{% include 'personas/centro_aula.html' with centro=fila.clase.centro_id nombre=fila.nombre editable=fila.editable %}{% endif %}
   </div></td>
 </tr>

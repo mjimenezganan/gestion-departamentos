@@ -23,7 +23,7 @@ from .configuracion_general import configuracion_general
 from .cursos import bloquear_curso, exigir_curso_actual
 from .grupos_matricula import claves_grupos_computables
 from .listados import texto_busqueda
-from .models import Asignatura, FaseCurso, SolicitudDocente, Titulacion
+from .models import Asignatura, DocenteCurso, FaseCurso, SolicitudDocente, Titulacion
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente, exigir_admin
 
@@ -182,12 +182,6 @@ def cotejar_catalogo(datos, fichas, activos, sin_matricula):
     return sorted(diferencias), cobertura
 
 
-def docencia_del_departamento(ficha, departamento):
-    if ficha.borrada or ficha.titulacion.borrada or ignorada_en_cotejo(ficha) or ficha.responsabilidad == 0:
-        return False
-    return departamento in ficha.responsables if ficha.responsables else ficha.coordinada
-
-
 def titulaciones_sin_matricula(datos, fichas, sin_matricula):
     catalogo = defaultdict(dict)
     exportadas = defaultdict(set)
@@ -201,7 +195,7 @@ def titulaciones_sin_matricula(datos, fichas, sin_matricula):
             yield next(iter(asignaturas.values())).titulacion, sorted(ficha.pk for ficha in asignaturas.values())
 
 
-def horas_locales(curso, activos, comparables):
+def horas_locales(curso, activos, comparables, internas):
     aprobaciones = set(SolicitudDocente.objects.filter(
         asignatura__titulacion__curso=curso, vigente=True, estado=SolicitudDocente.Estado.UPM,
     ).values_list("asignatura_id", "beneficiario_id"))
@@ -213,6 +207,8 @@ def horas_locales(curso, activos, comparables):
             if clave not in activos or clave[:2] not in comparables:
                 continue
             for docente, comunes, pequenas in filas:
+                if clave[:2] in internas and docente.tipo != DocenteCurso.Tipo.INTERNO:
+                    continue
                 pendiente = docente.tipo in TIPOS_AUTORIZACION and (ficha.pk, docente.pk) not in aprobaciones
                 horas[clave].setdefault(clave_docente(str(docente)), {})[docente.pk] = (
                     str(docente), decimal_de_horas(comunes + pequenas).quantize(CENTESIMA), pendiente,
@@ -220,7 +216,7 @@ def horas_locales(curso, activos, comparables):
     return horas
 
 
-def cotejar_horas(datos, comparables, locales):
+def cotejar_horas(datos, comparables, locales, plantilla=None):
     diferencias = []
     for clave in sorted(datos.grupos.keys() | locales.keys()):
         if clave[:2] not in comparables:
@@ -228,9 +224,11 @@ def cotejar_horas(datos, comparables, locales):
         apolo = datos.grupos[clave].horas if clave in datos.grupos else {}
         local = locales.get(clave, {})
         for docente in sorted(apolo.keys() | local.keys()):
+            if plantilla is not None and docente not in plantilla:
+                continue
             origen = apolo.get(docente, {})
             destino = local.get(docente, {})
-            if len(origen) > 1 or len(destino) > 1:
+            if len(origen) > 1 or len(destino) > 1 or (plantilla is not None and len(plantilla[docente]) > 1):
                 nombres = sorted(set(origen.values()) | {fila[0] for fila in destino.values()})
                 diferencias.append((clave, datos.materias[clave[:2]], " / ".join(nombres), None, None, None,
                                     "Revisar correspondencia o registros duplicados"))
@@ -246,7 +244,7 @@ def cotejar_horas(datos, comparables, locales):
             elif clave not in datos.grupos:
                 motivo = "Grupo sin correspondencia en Apolo"
             elif not apolo_total:
-                motivo = "Pendiente de subir"
+                motivo = "Solo en la previsión interna" if plantilla is not None else "Pendiente de subir"
             elif not local_total:
                 motivo = "Horas solo en Apolo"
             else:
@@ -286,7 +284,15 @@ def resultado_cotejo(datos, fichas, curso, departamento, actor):
                for periodo, codigo in claves_grupos_computables(f)}
     sin_matricula = asignaturas_sin_matricula(datos)
     grupos, cobertura = cotejar_catalogo(datos, fichas, activos, sin_matricula)
-    comparables = {clave for clave in cobertura if clave in fichas and docencia_del_departamento(fichas[clave], departamento)}
+    comparables, internas = set(), set()
+    for clave in cobertura:
+        ficha = fichas.get(clave)
+        if not ficha or ficha.borrada or ficha.titulacion.borrada or ignorada_en_cotejo(ficha):
+            continue
+        if not ficha.se_reporta_en_apolo(departamento):
+            internas.add(clave)
+        elif ficha.responsabilidad != 0:
+            comparables.add(clave)
     permite_ignorar = curso.fase_id != FaseCurso.SOLO_LECTURA
     filas_grupos, asignaturas_con_accion = [], set()
     for clave, nombre, grupo, motivo in grupos:
@@ -301,7 +307,15 @@ def resultado_cotejo(datos, fichas, curso, departamento, actor):
     ] if permite_ignorar else []
     nombres_planes = {f.titulacion.codigo: f.titulacion.nombre for f in fichas.values()}
     motivos = sorted({motivo for _, _, _, motivo, _ in filas_grupos})
-    horas = cotejar_horas(datos, comparables, horas_locales(curso, activos, comparables))
+    locales = horas_locales(curso, activos, comparables | internas, internas)
+    horas = cotejar_horas(datos, comparables, locales)
+    diferencias_internas = []
+    if internas:
+        plantilla = defaultdict(set)
+        for docente in DocenteCurso.objects.filter(curso=curso, tipo=DocenteCurso.Tipo.INTERNO,
+                                                   persona__isnull=False).select_related("persona"):
+            plantilla[clave_docente(str(docente))].add(docente.pk)
+        diferencias_internas = cotejar_horas(datos, internas, locales, plantilla)
     horas_por_asignatura = []
     for clave, diferencias in groupby(horas, key=lambda fila: fila[0][:2]):
         filas = list(diferencias)
@@ -314,7 +328,8 @@ def resultado_cotejo(datos, fichas, curso, departamento, actor):
         "filtro_errores": [(motivo, AYUDA_GRUPOS[motivo]) for motivo in motivos],
         "aviso_sin_matricula": AVISO_SIN_MATRICULA,
         "ignorar_en_bloque": bool(asignaturas_con_accion),
-        "horas_por_asignatura": horas_por_asignatura,
+        "horas_por_asignatura": horas_por_asignatura, "diferencias_internas": diferencias_internas,
+        "asignaturas_internas": len(internas),
         "incluidos_otro_plan": sum(motivo == OTRO_PLAN for _, motivo in datos.avisos),
     }
 

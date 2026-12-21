@@ -6,7 +6,11 @@ from personas import (academico, api_publica, aulas_clase, autorizaciones_docent
                       cotejo_apolo, exportacion_docencia, exportacion_tribunales, fases, importacion_carga, importacion_catalogo, incidencias, lotes_autorizaciones, solicitudes_tribunal,
                       tutorias, views, vistas_copias)
 
+from personas import borrado_personal, capacidad, trabajos
+
 urlpatterns = [
+    path("tfts-y-tesis/", trabajos.trabajos, name="trabajos"),
+    path("administracion/capacidad/", capacidad.capacidad, name="capacidad"),
     path("api/v1/", api_publica.indice, name="api_base"),
     path("api/v1/openapi.json", api_publica.openapi, name="api_openapi"),
     path("api/v1/docs", api_publica.documentacion, name="api_documentacion"),
@@ -50,6 +54,7 @@ urlpatterns = [
     path("personas/<int:pk>/historial/<slug:tipo>/", views.periodo, name="nuevo_periodo"),
     path("personas/<int:pk>/historial/<slug:tipo>/<int:registro>/", views.periodo, name="periodo"),
     path("personas/nueva/", views.editar, name="alta"),
+    path("personas/<int:pk>/eliminar/", borrado_personal.eliminar_persona, name="eliminar_persona"),
     path("personas/<int:pk>/", views.editar, name="editar"),
     path("personas/<int:pk>/credencial/", views.credencial, name="credencial"),
     path("personas/<int:pk>/ptgas/", views.ptgas, name="ptgas"),
@@ -82,6 +87,7 @@ urlpatterns = [
     path("administracion/valores/<slug:tipo>/", academico.catalogo, name="catalogo"),
     path("administracion/valores/<slug:tipo>/<str:pk>/", academico.catalogo, name="editar_valor"),
     path("tribunales/", academico.tribunales, name="tribunales"),
+    path("tribunales/no-coordinadas/", academico.no_coordinadas, name="no_coordinadas"),
     path("tribunales/excel/", exportacion_tribunales.exportar_tribunales, name="exportar_tribunales"),
     path("tribunales/nuevo/", academico.editar_tribunal, name="nuevo_tribunal"),
     path("tribunales/importar/", academico.importar_tribunales, name="copiar_tribunales"),

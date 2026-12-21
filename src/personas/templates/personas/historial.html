@@ -1,4 +1,67 @@
+{% load mead %}
 {% if persona.colectivo == 'pdi' %}
-  {% include 'personas/periodos.html' with titulo='Cargos' tipo='cargo' filas=cargos %}
-  {% include 'personas/periodos.html' with titulo='Categorías profesionales' tipo='figura' filas=figuras %}
+  {% include 'personas/periodos.html' with titulo='Cargos' accion='Añadir cargo' tipo='cargo' filas=cargos %}
+  {% include 'personas/periodos.html' with titulo='Categorías profesionales' accion='Añadir categoría' tipo='figura' filas=figuras %}
+{% endif %}
+{% if dedicacion %}
+<section class="panel listado historial">
+  <div class="titulo-seccion computo-docente">
+    <h2>Capacidad docente · {{ curso_actual }}</h2>
+    <div>
+      {% if dedicacion.avisos %}<span class="dato-catalogo" tabindex="0" data-detalle-catalogo="{{ dedicacion.avisos|join:' ' }}">⚠ Provisional</span>{% endif %}
+      {{ dedicacion.bruto|cifra_mead }} − {{ dedicacion.gestion|cifra_mead }} =
+      <strong>{{ dedicacion.capacidad|cifra_mead }} h/semana · {{ dedicacion.anual|cifra_mead }} h/curso</strong>
+    </div>
+  </div>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Concepto</th><th>Motivo</th><th>Inicio</th><th>Fin</th><th>Días</th><th>h/semana</th><th>h/semana prorrateadas</th></tr></thead>
+    <tbody>{% for f in dedicacion.filas %}
+      <tr><td>{{ f.tipo }}</td><th scope="row">{{ f.motivo }}</th><td>{{ f.inicio|date:"d/m/Y" }}</td><td>{{ f.fin|date:"d/m/Y" }}</td><td>{{ f.dias }}</td><td>{{ f.semanal|cifra_mead }}</td><td>{{ f.valor|cifra_mead }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% with carga=dedicacion.carga %}
+<section class="panel listado historial">
+  <div class="titulo-seccion computo-docente">
+    <h2>Docencia registrada · {{ curso_actual }}</h2>
+    <div>
+      {% if carga.sin_semestre %}Incluye {{ carga.sin_semestre|cifra_mead }} h sin semestre · {% endif %}
+      <strong tabindex="0" data-detalle-catalogo="{% include 'personas/detalle_clases.html' with factores=carga.factores %}. {% include 'personas/detalle_tft.html' %} Media anual sobre {{ carga.semanas_curso }} semanas.">{{ carga.media|cifra_mead }} h/semana · {{ carga.total|cifra_mead }} h/curso</strong>
+    </div>
+  </div>
+  <div class="tabla-scroll"><table class="desglose-docencia">
+    <thead><tr><th>Asignatura o trabajo</th><th>Periodo</th><th>Horas o ECTS de partida</th><th>h/semana del periodo</th><th>Horas computadas</th></tr></thead>
+    {% for bloque in carga.bloques %}
+      <tbody>
+        {% for fila in bloque.filas %}
+          <tr>
+            <th scope="row">{{ fila.nombre }}</th><td>{{ bloque.nombre }}</td><td>{{ fila.base|cifra_mead }} h</td>
+            <td>{{ fila.media|cifra_mead }}</td>
+            <td><span tabindex="0" data-detalle-catalogo="{% for centro,motivo,horas,factor in fila.detalle %}{{ centro }} · {{ horas|cifra_mead }} h × {{ factor|cifra_mead }} ({{ motivo }}){% if not forloop.last %}. {% endif %}{% endfor %}">{{ fila.total|cifra_mead }}</span></td>
+          </tr>
+        {% endfor %}
+        <tr class="vigente">
+          <th scope="row">Total · {{ bloque.nombre }}</th><td>{{ bloque.semanas }} semanas</td>
+          <td>{{ bloque.base|cifra_mead }} h</td><td>{{ bloque.media|cifra_mead }}</td><td><span tabindex="0" data-detalle-catalogo="{% include 'personas/detalle_clases.html' with factores=bloque.factores %}">{{ bloque.total|cifra_mead }}</span></td>
+        </tr>
+      </tbody>
+    {% endfor %}
+    <tbody>
+      {% for trabajo in carga.trabajos %}
+        <tr>
+          <th scope="row">{% if mostrar_tft %}{{ trabajo.alumno }}{% if trabajo.titulacion %} · {{ trabajo.titulacion }}{% endif %}{% else %}TFT {{ forloop.counter }}{% endif %}</th>
+          <td>TFT</td><td>{{ trabajo.ects|cifra_mead }} ECTS{% if trabajo.cotutor_id or trabajo.codirector %} × 0,5{% endif %}</td>
+          <td colspan="2">{{ trabajo.parte|cifra_mead }} ECTS ponderados</td>
+        </tr>
+      {% endfor %}
+      <tr class="vigente">
+        <th scope="row">Total · TFTs</th><td>{{ carga.semanas_curso }} semanas</td>
+        <td>{% if departamento_propio.considerar_tft %}{% if departamento_propio.modalidad_tft == 'upm' %}Apolo{% else %}Curso actual{% endif %} · {{ carga.ects|cifra_mead }} ECTS ponderados{% else %}Cómputo desactivado{% endif %}</td>
+        <td>{{ carga.tft|cifra_mead }}</td>
+        <td><span tabindex="0" data-detalle-catalogo="{% include 'personas/detalle_tft.html' %}">{{ carga.horas_tft|cifra_mead }}</span></td>
+      </tr>
+    </tbody>
+  </table></div>
+</section>
+{% endwith %}
 {% endif %}

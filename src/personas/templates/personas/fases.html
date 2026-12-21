@@ -9,8 +9,10 @@
   <section class="panel"><h2>{% if fase %}{{ fase.nombre }}{% else %}Añadir fase{% endif %}</h2>
     <form method="post">
       {% csrf_token %}{{ form.non_field_errors }}
-      <div class="campo">{{ form.nombre.label_tag }} {{ form.nombre }} {{ form.nombre.errors }}</div>
-      <div class="campo">{{ form.orden.label_tag }} {{ form.orden }} {{ form.orden.errors }}</div>
+      <div class="cabecera-fase">
+        <div class="campo">{{ form.orden.label_tag }} {{ form.orden }} {{ form.orden.errors }}</div>
+        <div class="campo">{{ form.nombre.label_tag }} {{ form.nombre }} {{ form.nombre.errors }}</div>
+      </div>
       <div class="campo">{{ form.descripcion.label_tag }} {{ form.descripcion }} {{ form.descripcion.errors }}</div>
       <div class="tabla-scroll permisos-fase" tabindex="0" role="region" aria-label="Permisos por colectivo">
         <table>

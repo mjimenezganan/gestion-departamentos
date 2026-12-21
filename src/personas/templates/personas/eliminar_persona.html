@@ -1,0 +1,26 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Eliminar cuenta personal{% endblock %}
+{% block titulo_herramienta %}<h1>Eliminar cuenta personal</h1>{% endblock %}
+{% block contenido %}
+<section class="panel formulario">
+  <h2>{{ form.esperado }}</h2>
+  <p>{{ persona.email }}</p>
+  <p class="aviso aviso-error"><strong>Se borrarán definitivamente la cuenta y todos sus datos relacionados en todos los cursos.</strong> Esta acción no se puede deshacer.</p>
+  <p>Se eliminarán los accesos, sesiones, cargos, categorías, tutorías, cargas docentes, solicitudes, propuestas, incidencias, registros de auditoría asociados y trabajos propios. Las copias de seguridad existentes se conservan.</p>
+  <p>Las asignaturas y tribunales se conservarán con sus puestos libres. Los trabajos compartidos mantendrán la parte del otro docente.</p>
+  {% for mandato in mandatos %}
+    <p><strong>{{ mandato.cargo }}</strong> · {{ mandato.inicio|date:"d/m/Y"|default:"Inicio indeterminado" }} – {{ mandato.fin|date:"d/m/Y"|default:"Sin fin" }}.
+      {% if mandato.vigente %}El cargo quedará vacante. Podrás asignarlo en Personal del Departamento con la fecha de inicio real.
+      {% elif mandato.inicio and mandato.inicio > hoy %}Se cancelará este relevo.
+      {% else %}Se eliminará este mandato sin cambiar el titular actual.{% endif %}</p>
+  {% endfor %}
+  <p>Para confirmar, escribe <strong>{{ form.esperado }}</strong>.</p>
+  <form method="post">
+    {% csrf_token %}{% include 'personas/campos.html' %}
+    <div class="acciones-en-linea">
+      <button class="boton peligro">Eliminar definitivamente</button>
+      <a class="boton secundario" href="{% url 'editar' persona.pk %}{% querystring %}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

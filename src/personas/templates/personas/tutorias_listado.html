@@ -4,7 +4,19 @@
 {% block contenido %}
 {% include 'personas/fecha_horario.html' %}
 <section class="panel listado" aria-label="Horarios del profesorado">
-  <div class="tabla-scroll" tabindex="0"><table>
+  <form method="get" class="filtros filtros-orden" data-filtros="resultados-tutorias" data-filtros-secundario="fecha-horario">
+    {% if fecha %}<input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">{% endif %}
+    <label>Buscar docente<input type="search" name="q" value="{{ q }}" placeholder="Nombre o apellidos"></label>
+    <label>Horas registradas<select name="horas">
+      <option value="">Todas</option>
+      <option value="cero" {% if horas == 'cero' %}selected{% endif %}>0 horas</option>
+      <option value="distintas" {% if horas == 'distintas' %}selected{% endif %}>Distintas de las previstas</option>
+      <option value="menos" {% if horas == 'menos' %}selected{% endif %}>Menos de las previstas</option>
+      <option value="mas" {% if horas == 'mas' %}selected{% endif %}>Más de las previstas</option>
+    </select></label>
+    <noscript><button class="boton secundario">Aplicar filtros</button></noscript>
+  </form>
+  <div id="resultados-tutorias" class="tabla-scroll" tabindex="0"><table>
     <thead><tr><th scope="col">Profesorado</th><th scope="col">Tutorías presenciales</th><th scope="col">Horas previstas</th><th scope="col">Horas registradas</th></tr></thead>
     <tbody>{% for docente, previstas, total, diferencia in filas %}
       <tr data-fila-enlace>
@@ -14,7 +26,7 @@
         {% empty %}Sin tutorías registradas{% endfor %}</td>
         <td>{{ previstas }} h</td><td>{{ total }}{% if diferencia %}<small>Total distinto de las horas previstas</small>{% endif %}</td>
       </tr>
-    {% empty %}<tr><td colspan="4">No hay profesorado registrado.</td></tr>{% endfor %}</tbody>
+    {% empty %}<tr><td colspan="4">No hay docentes que coincidan con la consulta.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}

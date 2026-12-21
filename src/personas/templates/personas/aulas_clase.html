@@ -8,20 +8,29 @@
   {% if puede_agrupar %}
     <p class="ayuda-aulas">Selecciona los grupos que compartirán aula. Elige cuándo empiezan a compartirla y pulsa <strong>Unir</strong>.</p>
   {% endif %}
-  {% if asignatura %}
-    <div class="acciones-en-linea acciones-listado"><p>Asignaturas que coordina la misma persona que <strong>{{ asignatura.nombre }}</strong></p><a class="boton boton-icono" href="{{ ruta }}" title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</a></div>
-  {% elif es_administracion %}
-    <form method="get" action="{{ ruta }}" class="filtros filtros-catalogo filtros-en-fila" id="filtros-aulas" data-filtros="clases-del-curso">
+  <form method="get" action="{{ ruta }}" class="filtros filtros-catalogo filtros-en-fila" id="filtros-aulas"{% if asignatura %} data-conservar="profesor q titulacion"{% endif %} data-filtros="clases-del-curso">
+    {% if asignatura %}
+      <input type="hidden" name="asignatura" value="{{ asignatura.pk }}">
+    {% elif es_administracion %}
       <label>Profesor<input type="search" name="profesor" value="{{ profesor }}"></label>
       <label>Asignatura<input type="search" name="q" value="{{ q }}"></label>
       <label>Titulación<select name="titulacion">
         <option value="">Todas</option>
         {% for codigo, nombre in planes %}<option value="{{ codigo }}"{% if titulacion == codigo %} selected{% endif %}>{{ codigo }} · {{ nombre }}</option>{% endfor %}
       </select></label>
-      <noscript><button class="boton">Filtrar</button></noscript>
-    </form>
-  {% endif %}
+    {% endif %}
+    <label>Aula<input type="search" name="aula" value="{{ aula }}"></label>
+    <label>Escuela<select name="escuela">
+      <option value="">Todas</option>
+      <option value="no-referencia"{% if escuela == "no-referencia" %} selected{% endif %}>No {{ departamento_propio.centro_referencia_id }}</option>
+      {% for centro in centros %}<option value="{{ centro }}"{% if centro == escuela %} selected{% endif %}>{{ centro }}</option>{% endfor %}
+    </select></label>
+    <noscript><button class="boton">Filtrar</button></noscript>
+  </form>
   <div id="clases-del-curso">
+    {% if asignatura %}
+      <div class="acciones-en-linea acciones-listado"><p>{% if not sin_coordinacion %}Asignaturas que coordina la misma persona que {% endif %}<strong>{{ asignatura.nombre }}</strong></p><a class="boton boton-icono" href="{{ ruta }}{% querystring asignatura=None %}" title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</a></div>
+    {% endif %}
     {% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="{{ volver }}" data-seleccion-clases{% if es_administracion %} data-coordinacion{% endif %}>{% csrf_token %}
       <div class="acciones-en-linea acciones-listado" data-seleccion-activa hidden>
@@ -31,7 +40,7 @@
       <div class="tabla-scroll" tabindex="0" aria-label="Aulas por grupo de clase">
         <table class="tabla-aulas">
           <colgroup><col class="col-seleccion"><col><col class="col-titulacion"><col class="col-periodo"><col class="col-inicio-fusion"><col class="col-aula"></colgroup>
-          <thead><tr><th scope="col">Selección</th><th scope="col">Grupo de clase</th><th scope="col">Titulación</th><th scope="col">Periodo</th><th scope="col">Inicio de la fusión</th><th scope="col">Aula</th></tr></thead>
+          <thead><tr><th scope="col">Selección</th><th scope="col">Grupo de clase</th><th scope="col">Titulación</th><th scope="col">Periodo</th><th scope="col">Inicio de la fusión</th><th scope="col">Aula y centro</th></tr></thead>
           {% for fila, grupo, visible, form, editar in tabla %}
             <tbody data-fila-clase data-coordinador="{{ fila.coordinador.pk }}" data-periodo="{{ fila.periodo }}"{% if not visible %} hidden data-oculta-por-filtros{% endif %}>
               {% if grupo %}
@@ -48,8 +57,9 @@
                   <td><div class="acciones-aula aula-comun">
                     {% if grupo.editable %}
                       <input type="text" name="aula-comun-{{ fila.clave }}" maxlength="100" value="{{ grupo.aula }}" aria-label="Aula común de {{ grupo.nombre }}">
+                      {% include 'personas/centro_aula.html' with centro=grupo.centro_id comun=True nombre=grupo.nombre editable=grupo.editable %}
                       <button class="boton boton-icono" name="guardar_aula_comun" value="{{ fila.clave }}" title="Guardar aula común" aria-label="Guardar aula común">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
-                    {% else %}<span class="nombre-grupo">{{ grupo.aula|default:"—" }}</span>{% endif %}
+                    {% else %}<span class="nombre-grupo">{{ grupo.aula|default:"—" }}</span>{% include 'personas/centro_aula.html' with centro=grupo.centro_id comun=True nombre=grupo.nombre editable=grupo.editable %}{% endif %}
                     {% if grupo.desagrupable %}<button class="boton boton-icono" name="deshacer" value="{{ fila.clave }}" title="Deshacer {% if grupo.fusion %}fusión{% else %}unión{% endif %}" aria-label="Deshacer {% if grupo.fusion %}fusión{% else %}unión{% endif %}">{% include 'personas/icono_accion.html' with icono='deshacer' only %}</button>{% endif %}
                   </div></td>
                 </tr>

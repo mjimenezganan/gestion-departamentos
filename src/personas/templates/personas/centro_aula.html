@@ -1,0 +1,11 @@
+{% with referencia=departamento_propio.centro_referencia_id %}
+  {% with actual=centro|default:referencia %}
+    {% if editable %}
+      <select class="centro-aula" name="{% if campo %}{{ campo.html_name }}{% else %}centro-{% if comun %}comun-{% endif %}{{ fila.clave }}{% endif %}" aria-label="Centro{% if comun %} común{% endif %} de {{ nombre }} · {{ fila.periodo }}" title="Centro de impartición · Referencia {{ referencia }}">
+        {% for siglas in centros %}<option value="{{ siglas }}"{% if siglas == referencia %} data-referencia{% endif %}{% if siglas == actual %} selected{% endif %}>{{ siglas }}</option>{% endfor %}
+      </select>
+    {% else %}
+      <span{% if actual == referencia %} class="centro-referencia"{% endif %}>{{ actual }}</span>
+    {% endif %}
+  {% endwith %}
+{% endwith %}

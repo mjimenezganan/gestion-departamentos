@@ -31,6 +31,10 @@ def acceso_catalogo(actor, curso):
     return actor.administra or (actor.is_active and curso.fase.ver_asignaturas)
 
 
+def acceso_tft(actor, curso):
+    return actor.administra or (actor.is_active and actor.colectivo == "pdi" and curso.fase.ver_tft)
+
+
 def acceso_carga_docente(actor, curso):
     return actor.administra or (
         actor.is_active and actor.colectivo == Persona.Colectivo.PROFESORADO
@@ -57,6 +61,8 @@ def volver_a_herramienta(request, curso, actor):
     if not vuelta:
         return reverse("inicio")
     destino, direccion, origen = vuelta
+    if origen.url_name == "trabajos" and not acceso_tft(actor, curso):
+        return reverse("inicio")
     if origen.route.startswith("tribunales/") and not acceso_tribunales(actor, curso):
         return reverse("inicio")
     if origen.route.startswith("catalogo-docente/") and not acceso_catalogo(actor, curso):
@@ -117,6 +123,8 @@ def volver_tras_modo_profesor(request, curso, actor):
         return destino if actor.administra else reverse("inicio")
     if curso is None:
         return reverse("inicio")
+    if vista == "trabajos":
+        return reverse("trabajos") if acceso_tft(actor, curso) else reverse("inicio")
     if ruta.startswith("tutorias/"):
         return destino if pk is None or actor.administra else ir("tutorias")
     if ruta.startswith(("carga-docente/", "tribunales/docentes/")):
@@ -150,7 +158,7 @@ def volver_tras_modo_profesor(request, curso, actor):
                     return ir("tribunales")
                 if vista == "editar_tribunal" and not curso.fase.proponer_tribunales:
                     return reverse("historial_tribunal", args=[pk])
-            elif vista not in {"tribunales", "comision", "editar_comision"}:
+            elif vista not in {"tribunales", "no_coordinadas", "comision", "editar_comision"}:
                 return ir("tribunales")
         return destino
     if ruta.startswith("colaboraciones-y-venias/"):
@@ -213,7 +221,7 @@ def seccion_menu(request):
     ruta = request.path_info.strip("/").split("/", 1)[0]
     if ruta in {"personas", "mi-ficha", "profesorado", "responsabilidades", "tutorias"}:
         return "personal"
-    if ruta in {"catalogo-docente", "tribunales", "carga-docente", "colaboraciones-y-venias"}:
+    if ruta in {"tfts-y-tesis", "catalogo-docente", "tribunales", "carga-docente", "colaboraciones-y-venias"}:
         return "docencia"
     if ruta == "administracion":
         return "administracion"
@@ -231,6 +239,7 @@ def contexto_cursos(request):
         indice = next(i for i, fase in enumerate(fases) if fase.pk == curso.fase_id)
         proximas = [fase.pk for i, fase in enumerate(fases) if abs(i - indice) == 1]
     return {"seccion": seccion_menu(request), "curso_actual": curso, "cursos_disponibles": Curso.objects.all(),
+            "mostrar_tft": bool(curso and acceso_tft(actor, curso)),
             "mostrar_catalogo": bool(curso and acceso_catalogo(actor, curso)),
             "mostrar_tutorias": bool(curso and (actor.administra or actor.colectivo == Persona.Colectivo.PROFESORADO)),
             "editar_tutorias": bool(curso and curso.fase.permite_editar_tutorias(actor)),
@@ -333,9 +342,14 @@ def asignaturas_coordinadas(curso):
 def asignaturas_de_carga(curso, actor):
     fichas = asignaturas_activas(curso)
     if not actor.administra:
-        fichas = fichas.filter(coordinada=True, tribunal__curso=curso, tribunal__coordinador__persona=actor,
-                               tribunal__coordinador__activo=True)
-    return fichas.select_related("titulacion", "tribunal__coordinador__persona")
+        fichas = fichas.filter(
+            Q(coordinada=True, tribunal__curso=curso, tribunal__coordinador__persona=actor,
+              tribunal__coordinador__activo=True)
+            | Q(coordinada=False, responsabilidad__gt=0, ects__gt=0, coordinador_prevision__curso=curso,
+                coordinador_prevision__persona=actor, coordinador_prevision__activo=True,
+                coordinador_prevision__tipo=DocenteCurso.Tipo.INTERNO)
+        )
+    return fichas.select_related("titulacion", "tribunal__coordinador__persona", "coordinador_prevision__persona")
 
 
 def datos_catalogo(curso):

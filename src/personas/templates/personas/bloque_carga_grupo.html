@@ -6,8 +6,15 @@
   <header class="titulo-seccion">
     <h2 id="{{ bloque.grupo_id }}-nombre">{% if bloque.clase.nombre_union %}{{ bloque.clase.nombre_union }}{% else %}Grupo {{ bloque.codigo }}{% endif %} · {{ bloque.periodo }}</h2>
     <div class="acciones-en-linea">
-      <p>Aula {{ bloque.clase.aula|default:"sin asignar" }}{% if bloque.form %} · <a href="{% url 'agrupaciones_docentes' %}{% if request.user.administra %}?asignatura={{ asignatura.pk }}{% endif %}">Editar aula</a>{% endif %}</p>
-      {% if bloque.form %}{% include 'personas/acciones_docencia_grupo.html' %}{% endif %}
+      {% if bloque.form %}
+        <label class="ubicacion-grupo">Aula {{ bloque.form.aula }}</label>{{ bloque.form.aula.errors }}
+        <label class="ubicacion-grupo">Escuela
+          {% include 'personas/centro_aula.html' with campo=bloque.form.centro centro=bloque.form.centro.value centros=bloque.centros nombre=bloque.codigo fila=bloque editable=True %}
+        </label>{{ bloque.form.centro.errors }}
+        {% include 'personas/acciones_docencia_grupo.html' %}
+      {% else %}
+        <p>Aula {{ bloque.clase.aula|default:"sin asignar" }} · {{ bloque.clase.centro_id|default:departamento_propio.centro_referencia_id }}</p>
+      {% endif %}
     </div>
   </header>
   {% if bloque.form %}<p class="ayuda" data-estado-importacion role="status" hidden></p>{% endif %}
@@ -16,9 +23,9 @@
     <p>Grupos de matrícula{% for m in bloque.miembros %} · {{ m.asignatura }} · Grupo {{ m.codigo }}{% endfor %}</p>
   {% endif %}
   {% if bloque.clase.fusion_saliente %}
-    <p>Se traslada al aula {{ bloque.clase.fusion_saliente.aula_final }} en la semana {{ bloque.clase.fusion_saliente.semana }}. Declara las primeras {{ bloque.semanas_separadas }} semanas{% if bloque.limite_tramo != None %}, hasta {{ bloque.limite_tramo|floatformat:"-2" }} h por alumno{% endif %}.</p>
+    <p>Se traslada al aula {{ bloque.clase.fusion_saliente.aula_final }} ({{ bloque.clase.fusion_saliente.centro_id|default:departamento_propio.centro_referencia_id }}) en la semana {{ bloque.clase.fusion_saliente.semana }}. Declara las primeras {{ bloque.semanas_separadas }} semanas{% if bloque.limite_tramo != None %}, hasta {{ bloque.limite_tramo|floatformat:"-2" }} h por alumno{% endif %}.</p>
   {% endif %}
-  {% if bloque.fusion_entrante %}<p>Recibe otras clases en el aula {{ bloque.fusion_entrante.aula_final }} en la semana {{ bloque.fusion_entrante.semana }}.</p>{% endif %}
+  {% if bloque.fusion_entrante %}<p>Recibe otras clases en el aula {{ bloque.fusion_entrante.aula_final }} ({{ bloque.fusion_entrante.centro_id|default:departamento_propio.centro_referencia_id }}) en la semana {{ bloque.fusion_entrante.semana }}.</p>{% endif %}
   <div class="controles-grupo acciones-en-linea resumen-del-grupo">
     {% if bloque.form %}
       <label class="marca-desdoble">{{ bloque.form.desdoblar }} {{ bloque.form.desdoblar.label }}</label>

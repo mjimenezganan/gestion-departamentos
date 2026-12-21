@@ -109,8 +109,9 @@ flock -n 9 || fallar 'Ya hay un instalador de Gestión de Departamentos en ejecu
 install -d -m 0700 "$copias"
 registro=$(mktemp -d "$copias/operacion-XXXXXXXX")
 log="$registro/instalacion.log"
-trabajo=$(mktemp -d)
-trap 'rm -rf "$trabajo"' EXIT
+# Directorio privado de esta ejecución, independiente de /tmp y de TMPDIR.
+trabajo=$(mktemp -d "$registro/trabajo-XXXXXXXX")
+trap 'rm -rf -- "$trabajo"' EXIT
 trap 'ui --msgbox "La operación se ha detenido. Consulta $log.\nSi el mantenimiento está activo, vuelve a ejecutar el asistente para continuar." 10 76 || true' ERR
 hacer() { "$@" >>"$log" 2>&1; }
 fase() { ui --infobox "$1" 5 70; printf '%s\n' "$1" >>"$log"; }
@@ -187,9 +188,9 @@ version_actual=
 accion=$(ui --menu 'Elige una operación' 12 74 3 \
   instalar 'Instalar o continuar una instalación' \
   actualizar 'Actualizar a una release') || exit 0
-version=$(preguntar 'Versión publicada (por ejemplo, 0.1.1)' "${version_actual:-0.1.1}") || exit 0
+version=$(preguntar 'Versión publicada (por ejemplo, 0.2.0)' "${version_actual:-0.2.0}") || exit 0
 version=${version#v}
-[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fallar 'Indica una versión como 0.1.1.'
+[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fallar 'Indica una versión como 0.2.0.'
 if [[ $accion == instalar && -n $version_actual && $version_actual != "$version" ]]; then
   fallar "La versión instalada es $version_actual. Elige Actualizar para cambiarla."
 fi

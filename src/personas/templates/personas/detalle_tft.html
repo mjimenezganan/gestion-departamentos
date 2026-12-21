@@ -1,0 +1,1 @@
+{% load mead %}TFTs · {% if carga.tramos %}({% for ects,factor in carga.tramos %}{{ ects|cifra_mead }} × {{ factor|cifra_mead }}{% if not forloop.last %} + {% endif %}{% endfor %}) ECTS × 0,5 / 12 × {{ carga.semanas_curso }} semanas = {{ carga.horas_tft|cifra_mead }} h.{% elif departamento_propio.considerar_tft %}0 ECTS.{% else %}Cómputo desactivado.{% endif %}

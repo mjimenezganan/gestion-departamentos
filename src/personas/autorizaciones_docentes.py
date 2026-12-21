@@ -47,7 +47,7 @@ class AltaSolicitudForm(SolicitudForm):
 
 def asignaturas_de_autorizaciones(curso, actor):
     """Asignaturas sobre las que el actor puede intervenir, antes de aplicar la fase."""
-    fichas = asignaturas_activas(curso)
+    fichas = asignaturas_activas(curso).filter(coordinada=True)
     if not actor.administra:
         fichas = fichas.filter(coordinada=True, tribunal__curso=curso, tribunal__coordinador__persona=actor,
                                tribunal__coordinador__activo=True)

@@ -1,18 +1,30 @@
 <section class="panel listado historial">
-  <div class="acciones">
+  <div class="titulo-seccion">
     <h2>{{ titulo }}</h2>
-    {% if modificar %}<a class="boton secundario" href="{% url 'nuevo_periodo' persona.pk tipo %}">Añadir {% if tipo == 'cargo' %}cargo{% else %}categoría{% endif %}</a>{% endif %}
+    {% if modificar %}
+      <a class="boton boton-icono" href="{% url 'nuevo_periodo' persona.pk tipo %}" title="{{ accion }}" aria-label="{{ accion }}">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+    {% endif %}
   </div>
   <div class="tabla-scroll"><table>
     <thead><tr><th>{% if tipo == 'cargo' %}Cargo{% else %}Categoría{% endif %}</th><th>Inicio</th><th>Fin</th><th>Estado</th>{% if modificar %}<th>Acciones</th>{% endif %}</tr></thead>
     <tbody>{% for fila in filas %}
       <tr {% if fila.vigente %}class="vigente"{% endif %}>
-        <th scope="row">{% if tipo == 'cargo' %}{{ fila.cargo }}{% else %}{{ fila.categoria }}{% endif %}</th>
+        <th scope="row">{% if tipo == 'cargo' %}{{ fila.cargo }}{% if fila.directivo %}<small>{% if fila.mandato %}Mandato con acceso{% else %}Solo historial{% endif %}</small>{% endif %}{% else %}{{ fila.categoria }}{% endif %}</th>
         <td>{{ fila.inicio|date:"d/m/Y"|default:"Indeterminado" }}</td>
         <td>{{ fila.fin|date:"d/m/Y"|default:"—" }}</td>
-        <td>{% if fila.vigente %}Actual{% elif fila.fin and fila.fin < hoy %}Finalizado{% else %}Previsto{% endif %}</td>
+        <td>{% if fila.vigente %}Actual{% elif fila.fin and fila.fin < hoy %}Finalizado{% else %}Previsto{% endif %}
+          {% if fila.solapes %}
+            <details class="aviso-solape">
+              <summary><span aria-hidden="true">⚠</span> Solape de cargos ({{ fila.solapes|length }})</summary>
+              <ul>{% for s in fila.solapes %}
+                <li>{{ s.cargo }}{% if s.titular %} · {{ s.titular }}{% endif %}<br>
+                  {{ s.inicio|date:"d/m/Y"|default:"Inicio indeterminado" }} – {{ s.fin|date:"d/m/Y"|default:"Sin fin" }}</li>
+              {% endfor %}</ul>
+            </details>
+          {% endif %}
+        </td>
         {% if modificar %}<td>{% if not fila.directivo or user.dirige %}<a href="{% url 'periodo' persona.pk tipo fila.pk %}">Editar</a>
-          {% if fila.directivo and fila.vigente %} · <a href="{% url 'traspasar' fila.cargo_id %}">Traspasar</a>{% endif %}
+          {% if fila.mandato and fila.vigente %} · <a href="{% url 'traspasar' fila.cargo_id %}">Traspasar</a>{% endif %}
         {% endif %}</td>{% endif %}
       </tr>
     {% empty %}<tr><td colspan="{% if modificar %}5{% else %}4{% endif %}">Sin registros.</td></tr>{% endfor %}</tbody>

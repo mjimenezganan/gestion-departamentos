@@ -1,0 +1,42 @@
+{% extends 'personas/base.html' %}
+{% load mead %}
+{% block titulo %}Asignaturas no coordinadas por el Departamento{% endblock %}
+{% block titulo_herramienta %}<div><h1>Coordinadores y Tribunales</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block contenido %}
+{% include 'personas/pestanas_tribunales.html' %}
+<section class="panel listado">
+  <form method="get" class="filtros filtros-catalogo" data-filtros="previsiones">
+    <label>Titulación<select name="titulacion"><option value="">Todas</option>
+      {% for codigo,nombre in planes %}<option value="{{ codigo }}"{% if titulacion == codigo %} selected{% endif %}>{{ codigo }} · {{ nombre }}</option>{% endfor %}
+    </select></label>
+    <label>Buscar<input type="search" name="q" value="{{ q }}" placeholder="Asignatura o coordinador"></label>
+    <noscript><button class="boton">Filtrar</button></noscript>
+  </form>
+  <div id="previsiones" class="tabla-scroll"><table>
+    <thead><tr><th>Asignatura</th><th>Titulación</th><th>Departamento responsable</th><th>ECTS propios</th><th>Máximo de horas</th><th>Coordinador de la previsión</th></tr></thead>
+    <tbody>{% for ficha in filas %}
+      <tr>
+        <td>{% if ver_carga and ficha.admite_prevision %}<a href="{% url 'carga_asignatura' ficha.pk %}">{{ ficha.nombre }}</a>{% else %}{{ ficha.nombre }}{% endif %}<small>{{ ficha.codigo }}</small></td>
+        <td>{{ ficha.titulacion.codigo }}</td><td>{{ ficha.departamento_responsable|default:"—" }}</td>
+        <td>{% if ficha.ects_departamento != None %}{{ ficha.ects_departamento|cifra_mead }}{% else %}—{% endif %}</td>
+        <td>{% if ficha.admite_prevision %}{{ ficha.maximo_prevision|cifra_mead }} h{% else %}—{% endif %}</td>
+        <td>
+          {% if not ficha.admite_prevision %}
+            {% if ficha.ects_departamento == None %}Reparto pendiente{% else %}Sin ECTS asignados{% endif %}
+            {% if user.administra and curso_actual.fase.editar_asignaturas %}<a href="{% url 'editar_catalogo_docente' 'asignaturas' ficha.pk %}">Editar reparto</a>{% endif %}
+          {% elif editable %}
+            <form method="post" class="acciones-en-linea formulario-reporte">{% csrf_token %}
+              <input type="hidden" name="ficha" value="{{ ficha.pk }}">
+              <select name="coordinador" aria-label="Coordinador de {{ ficha.nombre }}">
+                <option value="">Sin designar</option>
+                {% for docente in docentes %}<option value="{{ docente.pk }}"{% if docente.pk == ficha.coordinador_prevision_id %} selected{% endif %}>{{ docente }}</option>{% endfor %}
+              </select>
+              <button class="boton boton-icono" title="Guardar coordinador" aria-label="Guardar coordinador de {{ ficha.nombre }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+            </form>
+          {% else %}{{ ficha.coordinador_carga|default:"Sin designar" }}{% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="6">No hay asignaturas que coincidan con los filtros.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

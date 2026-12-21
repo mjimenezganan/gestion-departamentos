@@ -4,6 +4,9 @@
 {% block titulo_herramienta %}<div><h1>Carga docente</h1><h2>{{ asignatura.nombre }}</h2></div>{% endblock %}
 {% block contenido %}
 {% include 'personas/pestanas_carga.html' %}
+{% if not asignatura.coordinada %}
+  <p class="ayuda">Previsión interna · {% if asignatura.admite_prevision %}{{ asignatura.ects_departamento|floatformat:"-4" }} ECTS del Departamento. Máximo de {{ asignatura.maximo_prevision|floatformat:"-4" }} h entre todos los grupos y subgrupos. Solo se puede asignar profesorado propio.{% else %}Falta un reparto con ECTS positivos para el Departamento.{% endif %}</p>
+{% endif %}
 {% if not asignatura.reporte_docencia_habilitado %}<p class="aviso">El reporte de docencia está deshabilitado para esta asignatura.</p>{% endif %}
 <p><a class="boton secundario" href="{% url 'carga_asignatura' asignatura.pk %}">Ver todos los grupos</a></p>
 {% if bloque.form %}<form method="post">{% csrf_token %}

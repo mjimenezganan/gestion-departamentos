@@ -12,6 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .apiupm import ApiUPM, ErrorApiUPM, validar_endpoint
+from .calculo_docente import validar_carga
 from .configuracion_general import configuracion_general
 from .cursos import (CAMPOS_ASIGNATURA, CAMPOS_TITULACION, bloquear_curso, crear_catalogo, exigir_curso_actual,
                      datos_catalogo)
@@ -140,7 +141,12 @@ def trasladar_valores_catalogo(request, operacion):
                 total = Titulacion.objects.filter(curso=curso, borrada=False, ignorada=False, codigo__in=codigos).update(ignorada=True)
                 mensajes = f"Titulaciones que se han marcado como ignoradas: {total}."
             else:
-                total = copiar_responsabilidades(anterior, curso)
+                try:
+                    with transaction.atomic():
+                        total = copiar_responsabilidades(anterior, curso)
+                except ValidationError as error:
+                    messages.error(request, " ".join(error.messages))
+                    return redirect(volver)
                 mensajes = f"Porcentajes de responsabilidad actualizados: {total}."
             auditar(actor, actor, "trasladar_" + operacion + "_catalogo", curso=str(curso), origen=str(anterior), total=total)
         messages.success(request, mensajes)
@@ -178,8 +184,15 @@ def copiar_responsabilidades(anterior, curso):
         if (ficha.responsabilidad, ficha.responsabilidades_externas) != (propio, externos):
             ficha.responsabilidad = propio
             ficha.responsabilidades_externas = externos
+            if not ficha.admite_prevision:
+                ficha.coordinador_prevision = None
             cambios.append(ficha)
-    return Asignatura.objects.bulk_update(cambios, ["responsabilidad", "responsabilidades_externas"])
+    total = Asignatura.objects.bulk_update(cambios, ["responsabilidad", "responsabilidades_externas", "coordinador_prevision"])
+    clases = set(GrupoClase.objects.filter(matriculas__asignatura__in=[f for f in cambios if not f.coordinada])
+                 .values_list("pk", flat=True))
+    if clases:
+        validar_carga(curso, clases)
+    return total
 
 
 def estado_catalogo(curso):
@@ -265,12 +278,18 @@ def sustituir_catalogo(request, version, datos, origen_curso, nombres_departamen
         for codigo in codigos.difference(DepartamentoCatalogo.objects.values_list("pk", flat=True)):
             DepartamentoCatalogo.objects.get_or_create(codigo=codigo, defaults={"nombre": nombres_departamentos.get(codigo) or codigo})
 
+    previsiones = list(Asignatura.objects.filter(titulacion__curso=curso, coordinador_prevision__isnull=False)
+                       .values_list("titulacion__codigo", "codigo", "coordinador_prevision_id"))
     vinculados = Tribunal.objects.filter(curso=curso, ficha_asignatura__isnull=False)
     antiguas = list(vinculados.values_list("pk", "ficha_asignatura__titulacion__codigo", "ficha_asignatura__codigo"))
     vinculados.update(ficha_asignatura=None)
     Asignatura.objects.filter(titulacion__curso=curso).delete()
     Titulacion.objects.filter(curso=curso).delete()
     nuevas = crear_catalogo(curso, datos)
+    for plan, codigo, docente in previsiones:
+        if (plan, codigo) in nuevas:
+            Asignatura.objects.filter(pk=nuevas[plan, codigo], coordinada=False, responsabilidad__gt=0,
+                                      ects__gt=0).update(coordinador_prevision_id=docente)
     for pk, plan, ficha in antiguas:
         if (plan, ficha) in nuevas:
             Tribunal.objects.filter(pk=pk).update(ficha_asignatura_id=nuevas[plan, ficha])

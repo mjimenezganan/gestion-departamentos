@@ -16,7 +16,11 @@
   <form method="post">
     {% csrf_token %}
     {% if edicion %}<input type="hidden" name="edicion" value="{{ edicion }}">{% endif %}
-    {% include 'personas/campos.html' %}
+    {% if pestana_admin == 'general' %}
+      {% include 'personas/campos_general.html' %}
+    {% else %}
+      {% include 'personas/campos.html' %}
+    {% endif %}
     {% if not boton or boton == 'Guardar' %}
       <button class="boton boton-icono" type="submit" title="Guardar" aria-label="Guardar">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
     {% else %}<button class="boton" type="submit">{{ boton }}</button>{% endif %}

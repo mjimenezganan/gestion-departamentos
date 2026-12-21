@@ -1,4 +1,5 @@
 <nav class="pestanas" aria-label="Coordinadores y Tribunales">
   <a href="{% url 'tribunales' %}{% if pestana_tribunales == 'tribunales' %}{% querystring %}{% endif %}"{% if pestana_tribunales == 'tribunales' %} aria-current="page"{% endif %}>Tribunales</a>
   <a href="{% url 'comision' %}{% if pestana_tribunales == 'comision' %}{% querystring %}{% endif %}"{% if pestana_tribunales == 'comision' %} aria-current="page"{% endif %}>Comisión Asesora de Reclamaciones</a>
+  <a href="{% url 'no_coordinadas' %}"{% if pestana_tribunales == 'no_coordinadas' %} aria-current="page"{% endif %}>Asignaturas no coordinadas por el Departamento</a>
 </nav>

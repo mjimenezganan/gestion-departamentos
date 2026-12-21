@@ -327,8 +327,10 @@ def editar_catalogo_docente(request, tipo, pk=None):
                                     raise ValidationError("Los grupos retirados tienen docencia o están agrupados. Revísalos en Carga docente.")
                                 clases.delete()
                                 vinculadas = [(p, c, clase) for p, c, clase in vinculadas if clase not in retiradas]
+                        if tipo == "asignaturas" and not valor.admite_prevision:
+                            valor.coordinador_prevision = None
                         valor.save()
-                        if vinculadas and "ects" in form.changed_data:
+                        if vinculadas and {"ects", "responsabilidad", "coordinada"}.intersection(form.changed_data):
                             validar_carga(curso, {clase for _, _, clase in vinculadas})
                         if tipo == "titulaciones" and "codigo" in form.changed_data:
                             Tribunal.objects.filter(ficha_asignatura__titulacion=valor).update(titulacion=valor.codigo)

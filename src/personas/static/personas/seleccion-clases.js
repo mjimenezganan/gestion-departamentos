@@ -91,3 +91,15 @@ listadoClases.addEventListener('keydown', evento => {
   evento.preventDefault();
   campo.form.requestSubmit(guardar);
 });
+
+// En listados largos, enviar solo los campos de ubicación de la fila que se guarda.
+listadoClases.addEventListener('formdata', evento => {
+  const datos = evento.formData;
+  const comun = datos.get('guardar_aula_comun');
+  const clave = comun ? 'comun-' + comun : datos.get('guardar_aula');
+  for (const nombre of Array.from(datos.keys())) {
+    if (/^(aula|centro)-/.test(nombre) && nombre !== 'aula-' + clave && nombre !== 'centro-' + clave) {
+      datos.delete(nombre);
+    }
+  }
+});

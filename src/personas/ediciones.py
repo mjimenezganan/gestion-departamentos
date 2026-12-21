@@ -29,8 +29,9 @@ def avisar_edicion_interrumpida(request, motivo):
     messages.error(request, f"{motivo} Los cambios que enviaste se han descartado. Tendrás que rehacer tus ediciones.")
 
 
-def confirmar_estado(request, titulo, mensaje, volver, *, campos=(), curso=None):
+def confirmar_estado(request, titulo, mensaje, volver, *, campos=(), curso=None, adicionales=()):
     datos = [(campo, valor) for campo in campos for valor in request.POST.getlist(campo)]
+    datos.extend(adicionales)
     if curso is not None:
         datos.extend([("curso_confirmado", curso.pk), ("fase_anterior", curso.fase_id)])
     return render(request, "personas/confirmar_estado.html", {

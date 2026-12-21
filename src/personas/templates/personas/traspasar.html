@@ -6,7 +6,8 @@
   <a class="atras" href="{% url 'directorio' %}{% querystring %}">← Personal del Departamento</a>
   <dl class="ficha"><dt>Titular actual</dt><dd>{{ responsabilidad.titular.get_full_name|default:'Sin titular' }}</dd></dl>
   <h2>Cambio de titular</h2>
-  <p>El titular saliente conserva el cargo hasta el día anterior al indicado. El relevo actualiza los permisos personales. Las cuentas administrativas independientes se gestionan en Administración → Accesos.</p>
+  {% if responsabilidad.titular %}<p>El titular saliente conserva el cargo hasta el día anterior al indicado. El relevo actualiza los permisos personales. Las cuentas administrativas independientes se gestionan en Administración → Accesos.</p>
+  {% else %}<p>Indica la fecha real de inicio, que puede ser anterior a hoy. El acceso se activará al guardar.</p>{% endif %}
   <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar relevo" aria-label="Guardar relevo">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
 </section>
 {% endblock %}

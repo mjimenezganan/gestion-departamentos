@@ -1,0 +1,24 @@
+{{ form.non_field_errors }}
+{% for campo in form %}
+  {% if campo.field.widget.input_type != 'checkbox' and campo.name != 'modalidad_tft' %}
+    {% include 'personas/campo.html' %}
+  {% endif %}
+{% endfor %}
+<fieldset class="seccion-academica reducciones-general">
+  <legend>Carga y reducciones docentes</legend>
+  <p class="ayuda">Los cambios se aplican a todos los cursos. Al desactivar un concepto se conservan los datos registrados.</p>
+  {% include 'personas/campo.html' with campo=form.considerar_tft %}
+  <fieldset class="fuente-tft">
+    <legend>{{ form.modalidad_tft.label }}</legend>
+    <div class="selector-fuente">
+      {% for opcion in form.modalidad_tft %}
+        <label>{{ opcion.tag }}<span>{{ opcion.choice_label }}</span></label>
+      {% endfor %}
+    </div>
+    {{ form.modalidad_tft.errors }}
+    <p class="ayuda">Los datos UPM del curso anterior se obtienen de Estimación de Actividad Docente del curso actual en Apolo.</p>
+  </fieldset>
+  {% include 'personas/campo.html' with campo=form.considerar_tesis %}
+  {% include 'personas/campo.html' with campo=form.considerar_coordinacion_pie %}
+  {% include 'personas/campo.html' with campo=form.considerar_participacion_pie %}
+</fieldset>

@@ -17,7 +17,7 @@ from gestion.middleware import MODO_PROFESOR, aplicar_modo_profesor
 
 from . import forms, historial, seguridad
 from .calculo_docente import clase_completa, clases_del_curso
-from .cursos import (acceso_catalogo, acceso_tribunales, bloquear_curso, curso_actual,
+from .cursos import (acceso_catalogo, acceso_tribunales, asignaturas_de_carga, bloquear_curso, curso_actual,
                      incluir_tribunales_sin_designar, registrar_docente, tribunal_incompleto,
                      tribunales_del_curso, tribunales_proponibles, tribunales_visibles, volver_tras_modo_profesor)
 from .ediciones import confirmar_estado
@@ -110,18 +110,19 @@ def inicio(request):
     ).select_related("ficha_asignatura") if curso.fase.ver_asignaturas and not actor.administra else tribunales.none()
     periodos_editables = curso.fase.periodos_editables_docencia(actor)
     carga_coordinada = []
-    coordinadas = list(asignaturas_coordinadas)
+    coordinadas = [(t.ficha_asignatura, t.asignatura) for t in asignaturas_coordinadas]
+    if not actor.administra and curso.fase.ver_asignaturas:
+        coordinadas.extend((f, f.nombre) for f in asignaturas_de_carga(curso, actor).filter(coordinada=False))
     clases = {(m.asignatura_id, m.periodo, m.codigo): c for c in clases_del_curso(curso)
               for m in c.matriculas.all()} if coordinadas else {}
-    for tribunal in coordinadas:
-        ficha = tribunal.ficha_asignatura
+    for ficha, nombre in coordinadas:
         if ficha and not ficha.reporte_docencia_habilitado:
             continue
         periodos = ficha.periodos if ficha else ["I"]
         claves = list(claves_grupos_computables(ficha)) if ficha else []
         pendiente = not claves or not all(clases.get((ficha.pk, p, k)) and clase_completa(clases[ficha.pk, p, k])
                                            for p, k in claves)
-        carga_coordinada.append((ficha, ficha.nombre if ficha else tribunal.asignatura, [
+        carga_coordinada.append((ficha, ficha.nombre if ficha else nombre, [
             etiqueta for periodo, etiqueta in Asignatura.PERIODOS if periodo in periodos and periodo in periodos_editables
         ], pendiente))
     return render(request, "personas/inicio.html", {
@@ -153,7 +154,7 @@ def ficha_docente(request, pk):
 
 def perfil(request, persona, directorio=False):
     return render(request, "personas/perfil.html", {"persona": persona, "directorio": directorio,
-        **historial_personal(persona)})
+        **historial_personal(request, persona)})
 
 
 @login_required
@@ -192,7 +193,7 @@ def directorio(request, consulta_docente=False):
     colectivo = request.GET.get("colectivo", "")
     estado = request.GET.get("estado", "todos")
     titulares = Responsabilidad.objects.select_related("titular").order_by("tipo")
-    asignaciones = Nombramiento.objects.vigentes().exclude(cargo_id__in=Responsabilidad.Tipo.values).select_related("cargo")
+    asignaciones = Nombramiento.objects.vigentes().filter(mandato=False).select_related("cargo")
     categoria = PeriodoCategoria.objects.vigentes().filter(persona=OuterRef("pk")).values("categoria__nombre")
     personas = Persona.objects.filter(cuenta_administrativa=False).select_related("area").annotate(nombre_categoria=Subquery(categoria[:1])).prefetch_related(
         Prefetch("nombramiento_set", queryset=asignaciones, to_attr="cargos_vigentes"), "responsabilidades",
@@ -280,13 +281,21 @@ def editar(request, pk=None):
     else:
         form = forms.PersonaForm(instance=persona, curso=curso_actual(request))
     return render(request, "personas/editar.html", {
-        "form": form, "persona": persona, **(historial_personal(persona) if persona else {}),
+        "form": form, "persona": persona, **(historial_personal(request, persona) if persona else {}),
     })
 
 
-def historial_personal(persona):
-    return {"hoy": timezone.localdate(), "cargos": persona.nombramiento_set.select_related("cargo"),
-            "figuras": persona.periodocategoria_set.select_related("categoria")}
+def historial_personal(request, persona):
+    from .configuracion_general import configuracion_general
+    from .dedicacion import dedicacion
+
+    datos = {"hoy": timezone.localdate(), "cargos": historial.cargos_con_solapes(persona),
+             "figuras": persona.periodocategoria_set.select_related("categoria")}
+    curso = curso_actual(request)
+    if curso and persona.colectivo == "pdi" and (request.user.administra or persona.pk == request.user.pk):
+        datos["dedicacion"] = dedicacion(persona, curso, configuracion_general(),
+                                        datos["figuras"], datos["cargos"])
+    return datos
 
 
 @never_cache
@@ -310,7 +319,7 @@ def periodo(request, pk, tipo, registro=None):
     extra = {"dirige": actor.dirige} if cargo else {}
     borrar = registro and request.POST.get("accion") == "borrar"
     form = clase(request.POST if request.method == "POST" and not borrar else None, instance=fila, **extra)
-    if borrar and cargo and fila.directivo and (not fila.inicio or fila.inicio <= timezone.localdate()):
+    if borrar and cargo and fila.mandato and (not fila.inicio or fila.inicio <= timezone.localdate()):
         raise PermissionDenied
     if borrar and request.POST.get("confirmar") != "1":
         return render(request, "personas/periodo.html", {"persona": persona, "tipo": tipo, "confirmar": True})
@@ -319,7 +328,7 @@ def periodo(request, pk, tipo, registro=None):
         if directivo and not actor.dirige:
             raise PermissionDenied
         try:
-            if directivo:
+            if cargo and fila.mandato:
                 sucesor = None if borrar else form.cleaned_data.get("sucesor")
                 historial.guardar_mandato(fila, roles[fila.cargo_id], sucesor, borrar)
             elif borrar:
@@ -338,7 +347,7 @@ def periodo(request, pk, tipo, registro=None):
             return redirect("editar", pk=pk)
     return render(request, "personas/periodo.html", {
         "form": form, "persona": persona, "tipo": tipo, "registro": registro,
-        "borrable": registro and (not cargo or not fila.directivo or (fila.inicio and fila.inicio > timezone.localdate())),
+        "borrable": registro and (not cargo or not fila.mandato or (fila.inicio and fila.inicio > timezone.localdate())),
     })
 
 

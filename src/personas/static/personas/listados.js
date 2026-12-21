@@ -1,5 +1,15 @@
 for (const formulario of document.querySelectorAll('form[data-filtros]')) {
   const resultados = document.getElementById(formulario.dataset.filtros);
+  const conservar = formulario.dataset.conservar?.split(' ') || [];
+
+  function conservarFiltros(url) {
+    const actuales = new URLSearchParams(location.search);
+    for (const clave of conservar) {
+      if (actuales.has(clave)) url.searchParams.set(clave, actuales.get(clave));
+      else url.searchParams.delete(clave);
+    }
+  }
+
   let espera;
   let pendiente;
 
@@ -14,6 +24,7 @@ for (const formulario of document.querySelectorAll('form[data-filtros]')) {
     cancelar();
     const url = new URL(formulario.action);
     url.search = new URLSearchParams(new FormData(formulario));
+    conservarFiltros(url);
     if (url.href === location.href) return;
 
     const solicitud = new AbortController();
@@ -49,6 +60,18 @@ for (const formulario of document.querySelectorAll('form[data-filtros]')) {
       }
       const tabla = resultados.matches('.tabla-scroll') ? resultados : resultados.querySelector('.tabla-scroll');
       if (tabla) tabla.scrollTop = 0;
+      // La otra tabla puede haber terminado de filtrar durante esta petición.
+      if (conservar.length) {
+        conservarFiltros(url);
+        for (const enlace of document.querySelectorAll('[data-enlace-listado]')) {
+          const destino = new URL(enlace.href);
+          const editar = destino.searchParams.get('editar');
+          destino.search = url.search;
+          if (editar) destino.searchParams.set('editar', editar);
+          else destino.searchParams.delete('editar');
+          enlace.href = destino;
+        }
+      }
       history.replaceState(history.state, '', url);
     } catch (error) {
       if (solicitud === pendiente) location.assign(url);

@@ -1,10 +1,10 @@
 {% extends 'personas/administracion_base.html' %}
 {% block contenido_admin %}
-<p><a href="{% url 'valores_formularios' %}">Valores de formularios</a> / {{ titulo }}</p>
+<p>{% if tipo == 'categorias' %}<a href="{% url 'capacidad' %}">Capacidad docente</a>{% else %}<a href="{% url 'valores_formularios' %}">Valores de formularios</a>{% endif %} / {{ titulo }}</p>
 <div class="columnas-academicas">
   <section class="panel" aria-label="Valores existentes">
     <form method="get" class="filtros-orden {% if criterios_orden|length <= 2 %}un-criterio{% endif %}" data-filtros="resultados-valores">{% include 'personas/orden.html' %}<noscript><button class="boton secundario" type="submit">Aplicar orden</button></noscript></form>
-    <ul id="resultados-valores" class="enlaces-herramienta">{% for valor in valores %}<li><a href="{% url 'editar_valor' tipo valor.pk %}{% querystring %}">{{ valor }}</a></li>{% empty %}<li>El catálogo está vacío.</li>{% endfor %}</ul>
+    <ul id="resultados-valores" class="enlaces-herramienta">{% for valor in valores %}<li><a href="{% url 'editar_valor' tipo valor.pk %}{% querystring %}">{{ valor }}{% if tipo == "escuelas-upm" %} · {{ valor.campus|default:"Sin campus asignado" }}{% endif %}</a></li>{% empty %}<li>El catálogo está vacío.</li>{% endfor %}</ul>
   </section>
   <section class="panel">
     <h2>{% if registro %}Editar valor{% else %}Añadir valor{% endif %}</h2>

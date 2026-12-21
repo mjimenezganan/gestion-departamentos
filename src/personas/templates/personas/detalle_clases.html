@@ -1,0 +1,1 @@
+{% load mead %}Clases{% for horas,factor in factores %} · {{ horas|cifra_mead }} h × {{ factor|cifra_mead }}{% empty %} · 0 h{% endfor %}

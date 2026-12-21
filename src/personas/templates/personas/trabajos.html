@@ -1,0 +1,153 @@
+{% extends 'personas/base.html' %}
+{% load mead %}
+{% block titulo %}TFTs y tesis{% endblock %}
+{% block titulo_herramienta %}<h1>TFTs y tesis · {{ curso_actual }}</h1>{% endblock %}
+{% block contenido %}
+{% if user.administra %}
+<nav class="pestanas" aria-label="Actividad reconocida">
+  <a href="{% url 'trabajos' %}"{% if modo != 'tesis' %} aria-current="page"{% endif %}>Trabajos de fin de titulación</a>
+  <a href="?tesis=1"{% if modo == 'tesis' %} aria-current="page"{% endif %}>Tesis doctorales</a>
+</nav>
+{% endif %}
+{% if modo == 'tesis' and not departamento_propio.considerar_tesis %}
+  <p class="aviso">La reducción por tesis doctorales está desactivada en Administración → General. Se conservan las tutorías registradas.</p>
+{% elif modo != 'tesis' and not departamento_propio.considerar_tft %}
+  <p class="aviso">La carga por TFTs está desactivada. El resumen muestra las horas estimadas que se aplicarían al activarla.</p>
+{% endif %}
+<section class="panel listado historial trabajos">
+  {% if modo == 'upm' %}
+    {% if user.administra %}
+    <details class="importar-apolo">
+      <summary class="titulo-seccion">
+        <h2>Trabajos leídos en {{ anterior }}/{{ curso_actual.inicio }} según UPM</h2>
+        <span class="boton">Importar de Apolo</span>
+      </summary>
+      <form method="post" enctype="multipart/form-data" class="detalle-mead">
+        {% include 'personas/curso_tft.html' %}
+        <p>Usa Estimación de Actividad Docente de {{ curso_actual }}. Solo se asocian nombres completos coincidentes y únicos. Revisa las asociaciones en el listado. Las codirecciones se reparten al 50 % aunque falte una asociación.</p>
+        <label>Archivo UTF-8 <input type="file" name="archivo" accept=".tsv,.txt"></label>
+        <label>O pega el texto con cabecera <textarea rows="4" name="texto"></textarea></label>
+        <button class="boton" name="accion" value="importar">Importar</button>
+      </form>
+    </details>
+    {% else %}
+    <div class="titulo-seccion"><h2>Trabajos leídos en {{ anterior }}/{{ curso_actual.inicio }} según UPM</h2></div>
+    {% endif %}
+  {% elif modo == 'real' %}
+    <div class="titulo-seccion"><h2>TFG y TFM dirigidos en el curso</h2></div>
+    <p class="detalle-mead">Solo cuentan los aprobados y presentados. Una modificación docente requiere nueva aprobación.</p>
+  {% else %}
+    <div class="titulo-seccion">
+      <h2 tabindex="0" data-detalle-catalogo="Las fechas vacías cubren el curso. El detalle sustituye la tutoría genérica del historial en este curso.">Tutoría de tesis por doctorando</h2>
+    </div>
+  {% endif %}
+  <form method="get" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-trabajos" data-conservar="profesor_resumen orden">
+    {% if modo == 'tesis' %}<input type="hidden" name="tesis" value="1">{% endif %}
+    <label>Buscar<input name="q" type="search" value="{{ request.GET.q }}" placeholder="Alumno o título"></label>
+    {% if user.administra %}
+      <label>Profesorado<input type="search" name="profesor" value="{{ request.GET.profesor }}" placeholder="Nombre o apellidos"></label>
+    {% endif %}
+    {% if modo != 'tesis' %}
+      <label>Titulación<select name="plan"><option value="">Todas</option>
+        {% for codigo,nombre in planes.items %}<option value="{{ codigo }}"{% if request.GET.plan == codigo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+      </select></label>
+    {% endif %}
+    {% if user.administra and modo == 'upm' %}
+      <label>Asociación<select name="pendientes"><option value="">Todas</option>
+        <option value="1"{% if request.GET.pendientes %} selected{% endif %}>Sin asociar</option>
+      </select></label>
+    {% endif %}
+    {% if user.administra or modo == 'real' %}
+      <a class="boton boton-icono accion-filtros" data-enlace-listado href="{% querystring editar='nuevo' %}#edicion" title="Añadir" aria-label="Añadir">{% include 'personas/icono_accion.html' with icono='anadir' only %}</a>
+    {% endif %}
+    <noscript>
+      <input type="hidden" name="profesor_resumen" value="{{ request.GET.profesor_resumen }}">
+      <input type="hidden" name="orden" value="{{ orden }}">
+      <button class="boton secundario">Aplicar filtros</button>
+    </noscript>
+  </form>
+  <div id="resultados-trabajos">
+  {% if form %}
+  <section class="formulario" id="edicion">
+    <h3>{% if form.instance.pk %}Editar trabajo{% else %}Añadir trabajo{% endif %}</h3>
+    <form method="post">{% include 'personas/curso_tft.html' %}{% include 'personas/campos.html' %}
+      <button class="boton" name="accion" value="guardar">Guardar</button>
+      <a class="boton secundario" data-enlace-listado href="{{ volver }}">Cancelar</a>
+    </form>
+  </section>
+  {% endif %}
+  {% if modo == 'real' and user.administra %}
+    <form method="post" id="aprobar" class="acciones-en-linea detalle-mead">{% include 'personas/curso_tft.html' %}
+      <input type="hidden" name="accion" value="aprobar">
+      <button class="boton">Aprobar selección</button>
+      <button class="boton secundario" name="todos" value="1">Aprobar todos los pendientes del filtro</button>
+    </form>
+  {% endif %}
+  <div class="tabla-scroll"><table>
+    <thead><tr>
+      {% if modo == 'real' and user.administra %}<th>Elegir</th>{% endif %}
+      <th>Alumno y título</th><th>Tutor</th>
+      {% if modo == 'tesis' %}<th>Inicio</th><th>Fin</th>
+      {% else %}<th>Cotutor</th><th>Titulación</th><th>ECTS</th><th>ECTS por docente</th>{% endif %}
+      {% if modo == 'real' %}<th>Estado</th>{% endif %}<th>Acciones</th>
+    </tr></thead>
+    <tbody>{% for t in filas %}
+      <tr>
+        {% if modo == 'real' and user.administra %}
+          <td>{% if not t.aprobado %}<input type="checkbox" name="seleccion" form="aprobar" value="{{ t.pk }}" aria-label="Aprobar {{ t.alumno }}">{% endif %}</td>
+        {% endif %}
+        <td class="alumno-tft"><strong>{{ t.alumno }}</strong><small>{{ t.titulo }}</small></td>
+        <td>{% if t.director %}<small class="nombre-apolo">{{ t.director }}</small>{% endif %}{{ t.tutor.get_full_name|default:"Sin asociar" }}</td>
+        {% if modo == 'tesis' %}<td>{{ t.inicio|date:"d/m/Y"|default:"Inicio de curso" }}</td><td>{{ t.fin|date:"d/m/Y"|default:"Fin de curso" }}</td>
+        {% else %}
+          <td>{% if t.codirector %}<small class="nombre-apolo">{{ t.codirector }}</small>{% endif %}{% if t.cotutor or t.codirector %}{{ t.cotutor.get_full_name|default:"Sin asociar" }}{% else %}—{% endif %}</td>
+          <td>{{ t.plan }}</td><td>{{ t.ects|cifra_mead }}</td><td>{{ t.parte|cifra_mead }}</td>
+        {% endif %}
+        {% if modo == 'real' %}
+          <td>{{ t.aprobado|yesno:"Aprobado,Pendiente" }}{% if t.no_presentado %} · No presentado{% endif %}{% if t.bloqueado %} · Bloqueado{% endif %}</td>
+        {% endif %}
+        <td>
+          {% if t.modificable %}<a class="boton boton-icono" data-enlace-listado href="{% querystring editar=t.pk %}#edicion" title="Editar" aria-label="Editar trabajo de {{ t.alumno }}">{% include 'personas/icono_accion.html' with icono='editar' only %}</a>{% endif %}
+          {% if modo == 'real' %}
+            {% if not t.bloqueado or user.administra %}
+              <form method="post">{% include 'personas/curso_tft.html' %}<input type="hidden" name="id" value="{{ t.pk }}">
+                {% if t.no_presentado %}<button class="boton secundario" name="accion" value="presentado">Marcar presentado</button>
+                  {% if user.administra and not t.bloqueado %}<button class="boton" name="accion" value="ausente">Bloquear no presentado</button>{% endif %}
+                {% else %}<button class="boton secundario" name="accion" value="ausente">No presentado</button>{% endif %}
+              </form>
+            {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="9">Sin trabajos.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  </div>
+</section>
+{% if modo != 'tesis' %}
+<section class="panel listado historial trabajos" id="resumen">
+  <div class="titulo-seccion">
+    <h2 tabindex="0" data-detalle-catalogo="El resumen incluye todas las titulaciones. La codirección pondera los créditos al 50 %. Los ECTS efectivos incorporan los coeficientes por tramos.">Resumen anual por profesor</h2>
+  </div>
+  {% if user.administra %}
+    <form method="get" action="#resumen" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-resumen" data-conservar="profesor plan pendientes q editar">
+      <label>Profesorado<input type="search" name="profesor_resumen" value="{{ request.GET.profesor_resumen }}" placeholder="Nombre o apellidos"></label>
+      {% include 'personas/orden.html' with un_criterio=True %}
+      <noscript>
+        {% for clave,valor in request.GET.items %}
+          {% if clave == 'profesor' or clave == 'plan' or clave == 'pendientes' or clave == 'q' %}
+            <input type="hidden" name="{{ clave }}" value="{{ valor }}">
+          {% endif %}
+        {% endfor %}
+        <button class="boton secundario">Aplicar filtros</button>
+      </noscript>
+    </form>
+  {% endif %}
+  <div class="tabla-scroll" id="resultados-resumen"><table>
+    <thead><tr><th>Profesor</th><th>ECTS ponderados</th><th>ECTS efectivos</th><th>h/semana{% if not departamento_propio.considerar_tft %} sin aplicar{% endif %}</th></tr></thead>
+    <tbody>{% for p,ects,horas in resumen %}
+      <tr><td>{{ p.get_full_name }}</td><td>{{ ects|cifra_mead }}</td><td>{{ ects|ects_efectivos|cifra_mead }}</td><td>{{ horas|cifra_mead }}</td></tr>
+    {% empty %}<tr><td colspan="4">Sin resultados.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

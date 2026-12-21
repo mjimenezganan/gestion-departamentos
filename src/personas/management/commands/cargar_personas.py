@@ -6,7 +6,8 @@ from django.db import transaction
 from django.db.models import Q
 
 from personas.forms import correo_upm
-from personas.models import Area, Cargo, Nombramiento, PeriodoCategoria, Categoria, Curso, DocenteCurso, Persona, Responsabilidad
+from personas.mead_catalogo import maximos_iniciales
+from personas.models import Area, Auditoria, Cargo, Nombramiento, PeriodoCategoria, Categoria, Curso, DocenteCurso, Persona, Responsabilidad
 from personas.seguridad import auditar, bloquear_responsabilidades
 
 
@@ -15,6 +16,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("archivo", nargs="?", type=str)
+        parser.add_argument("--solo-inicial", action="store_true", help="Omitir la carga si ya se inicializó el personal.")
         parser.add_argument("--actualizar-despachos", action="store_true",
                             help="Aplica los despachos indicados en el JSON a los docentes ya registrados.")
 
@@ -26,14 +28,16 @@ class Command(BaseCommand):
         with archivo.open(encoding="utf-8") as entrada:
             data = json.load(entrada)
         roles = bloquear_responsabilidades()
+        if options["solo_inicial"] and (Persona.objects.filter(cuenta_administrativa=False).exists()
+                                       or Auditoria.objects.filter(accion="eliminar_persona").exists()):
+            self.stdout.write("Se conserva el registro de personal existente.")
+            return
         curso = Curso.objects.get(pk=2026)
         if set(roles) != set(Responsabilidad.Tipo.values):
             raise CommandError("Ejecuta migrate para inicializar las responsabilidades.")
         for codigo, datos in data["areasConocimiento"].items():
             Area.objects.get_or_create(codigo=codigo, defaults={"nombre": datos["nombre"]})
         for codigo, datos in data["cargosPosibles"].items():
-            if codigo == "coordinador_pie":
-                continue
             if codigo in roles:
                 Cargo.objects.filter(pk=codigo, anexo="").update(
                     anexo=datos.get("anexo", ""), apartado=datos.get("apartado", ""),
@@ -48,7 +52,9 @@ class Command(BaseCommand):
                 email = correo_upm(registro["emailUpm"])
                 categoria = None
                 if registro.get("categoria"):
-                    categoria, _ = Categoria.objects.get_or_create(nombre=registro["categoria"])
+                    maximo, tras_dos = maximos_iniciales(registro["categoria"])
+                    categoria, _ = Categoria.objects.get_or_create(
+                        nombre=registro["categoria"], defaults={"maximo": maximo, "tras_dos": tras_dos})
                 coincidencias = list(Persona.objects.select_for_update().filter(Q(email=email) | Q(username=email))[:2])
                 if len(coincidencias) > 1:
                     raise CommandError(f"El correo y el usuario de la ficha {registro['nombreCompleto']} coinciden con cuentas distintas.")
@@ -79,10 +85,10 @@ class Command(BaseCommand):
                 for codigo in registro["cargos"]:
                     if codigo in roles:
                         if roles[codigo].titular_id is None and colectivo == Persona.Colectivo.PROFESORADO:
-                            Nombramiento.objects.create(persona=persona, cargo_id=codigo)
+                            Nombramiento.objects.create(persona=persona, cargo_id=codigo, mandato=True)
                             roles[codigo].titular = persona
                             roles[codigo].save(update_fields=["titular"])
-                    elif codigo != "coordinador_pie":
+                    else:
                         Nombramiento.objects.create(persona=persona, cargo_id=codigo)
                 auditar(None, persona, "carga_inicial")
                 creadas += 1

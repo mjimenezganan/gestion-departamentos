@@ -2,7 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -16,6 +16,10 @@ class Area(models.Model):
 
 
 class Categoria(models.Model):
+    maximo = models.DecimalField("Máximo semanal", max_digits=5, decimal_places=2, default=8,
+                                 validators=[MinValueValidator(0)])
+    tras_dos = models.DecimalField("Desde el tercer año", max_digits=5, decimal_places=2, blank=True, null=True,
+                                 validators=[MinValueValidator(0)])
     nombre = models.CharField(max_length=120, unique=True)
 
     class Meta:
@@ -26,6 +30,10 @@ class Categoria(models.Model):
 
 
 class Cargo(models.Model):
+    reduccion = models.DecimalField("Reducción semanal", max_digits=5, decimal_places=2, default=0,
+                                 validators=[MinValueValidator(0)])
+    limite = models.DecimalField("Tope semanal", max_digits=5, decimal_places=2, blank=True, null=True,
+                                 validators=[MinValueValidator(0)])
     codigo = models.SlugField(max_length=100, primary_key=True)
     nombre = models.CharField(max_length=180)
     anexo = models.CharField(max_length=2, blank=True)
@@ -145,7 +153,10 @@ class FaseCurso(models.Model):
     proponer_tribunales = models.BooleanField("Permitir propuestas al tribunal del curso", default=False)
     editar_tribunales = models.BooleanField("Permitir cambios de tribunales a administración", default=False)
     copiar_tribunales = models.BooleanField("Copiar tribunales del curso anterior al entrar por primera vez", default=False)
+    ver_tft = models.BooleanField("TFTs y tesis", default=False)
     ver_tutorias = models.BooleanField("Consultar tutorías del profesorado", default=False)
+    historial_tutorias = models.BooleanField("Consultar tutorías por fecha como docente", default=False)
+    historial_tutorias_admin = models.BooleanField("Consultar tutorías por fecha como administración", default=True)
     editar_tutorias = models.BooleanField("Permitir que cada docente edite sus tutorías", default=False)
     administrar_tutorias = models.BooleanField("Permitir gestionar tutorías a administración", default=False)
     editar_docencia_s1 = models.BooleanField("Editar carga docente del primer semestre", default=False)
@@ -237,6 +248,16 @@ class Titulacion(models.Model):
 
 
 class ConfiguracionGeneral(models.Model):
+    considerar_tft = models.BooleanField("Considerar carga por TFTs", default=True)
+    modalidad_tft = models.CharField("Cómo considerar carga por TFTs", max_length=4, default="upm", choices=[
+        ("upm", "Datos UPM del curso anterior"),
+        ("real", "Datos reales del curso actual"),
+    ])
+    considerar_tesis = models.BooleanField("Considerar reducción por tesis doctorales", default=True)
+    considerar_coordinacion_pie = models.BooleanField("Considerar reducción por coordinación de PIE", default=True)
+    considerar_participacion_pie = models.BooleanField(
+        "Considerar reducción por participación en PIE con financiación externa", default=True,
+    )
     nombre_departamento = models.CharField(
         "Nombre del Departamento", max_length=180,
         default="Departamento de Lenguajes y Sistemas Informáticos e Ingeniería de Software",
@@ -246,6 +267,8 @@ class ConfiguracionGeneral(models.Model):
         "Código del Departamento", max_length=16, default="D470",
         validators=[RegexValidator(r"\A[A-Z0-9]+\Z", "Introduce un código alfanumérico.")],
     )
+    centro_referencia = models.ForeignKey("EscuelaUPM", verbose_name="Centro de referencia",
+                                          on_delete=models.PROTECT, default="ETSIINF")
     max_grupos_master = models.PositiveSmallIntegerField("Máximo de grupos sin aviso en máster", default=1)
     max_grupos_grado = models.PositiveSmallIntegerField("Máximo de grupos sin aviso en grado", default=5)
 
@@ -311,6 +334,29 @@ class Asignatura(models.Model):
     responsabilidades_externas = models.JSONField(default=dict, blank=True, validators=[validar_responsabilidades_externas])
     coordinada = models.BooleanField("Coordinada por el Departamento", default=True)
     borrada = models.BooleanField(default=False)
+    coordinador_prevision = models.ForeignKey("DocenteCurso", null=True, blank=True,
+                                             on_delete=models.SET_NULL, related_name="previsiones")
+
+    def se_reporta_en_apolo(self, departamento):
+        return self.coordinada and (not self.responsables or departamento in self.responsables)
+
+    @property
+    def admite_prevision(self):
+        return not self.coordinada and (self.ects_departamento or 0) > 0
+
+    @property
+    def maximo_prevision(self):
+        from .calculo_docente import HORAS_POR_ECTS
+        return (self.ects_departamento or 0) * HORAS_POR_ECTS
+
+    @property
+    def coordinador_carga(self):
+        if not self.coordinada:
+            return self.coordinador_prevision if self.admite_prevision else None
+        tribunal = getattr(self, "tribunal", None)
+        if tribunal and tribunal.curso_id == self.titulacion.curso_id:
+            return tribunal.coordinador
+        return None
 
     class Meta:
         ordering = ["nombre", "codigo"]
@@ -342,6 +388,7 @@ class GrupoClase(models.Model):
     curso = models.ForeignKey(Curso, on_delete=models.PROTECT)
     periodo = models.CharField(max_length=2, choices=Asignatura.PERIODOS)
     aula = models.CharField(max_length=100, blank=True)
+    centro = models.ForeignKey("EscuelaUPM", null=True, blank=True, on_delete=models.PROTECT)
     nombre_union = models.CharField(max_length=205, blank=True)
     subgrupos = models.PositiveSmallIntegerField(default=0)
     horas_subgrupo = models.DecimalField(max_digits=7, decimal_places=2, default=0)
@@ -362,6 +409,7 @@ class FusionDeClase(models.Model):
     destino = models.ForeignKey(GrupoClase, on_delete=models.PROTECT, related_name="fusiones_entrantes")
     semana = models.PositiveSmallIntegerField()
     aula = models.CharField(max_length=100, blank=True)
+    centro = models.ForeignKey("EscuelaUPM", null=True, blank=True, on_delete=models.PROTECT)
 
     @property
     def aula_final(self):
@@ -433,6 +481,7 @@ class PeriodoCategoria(Periodo):
 
 
 class Nombramiento(Periodo):
+    mandato = models.BooleanField("Gestiona el acceso del titular", default=False)
     cargo = models.ForeignKey(Cargo, on_delete=models.PROTECT)
 
     @property
@@ -440,8 +489,11 @@ class Nombramiento(Periodo):
         return self.cargo_id in Responsabilidad.Tipo.values
 
     def incompatibles(self):
-        cargos = Nombramiento.objects.filter(cargo_id=self.cargo_id)
-        return cargos if self.directivo else cargos.filter(persona_id=self.persona_id)
+        if not self.mandato:
+            return Nombramiento.objects.none()
+        if not self.directivo:
+            raise ValidationError("Solo Dirección y Secretaría admiten mandatos de acceso.")
+        return Nombramiento.objects.filter(cargo_id=self.cargo_id, mandato=True)
 
 
 class CargoAnual(models.Model):
@@ -454,7 +506,20 @@ class CargoAnual(models.Model):
         constraints = [models.UniqueConstraint(fields=["curso", "persona", "cargo"], name="cargo_por_persona_y_curso")]
 
 
+class CampusUPM(models.Model):
+    codigo = models.CharField("Código", max_length=16, primary_key=True)
+    nombre = models.CharField("Nombre", max_length=180, unique=True)
+
+    class Meta:
+        ordering = ["nombre"]
+        verbose_name_plural = "campus de la UPM"
+
+    def __str__(self):
+        return self.nombre
+
+
 class EscuelaUPM(models.Model):
+    campus = models.ForeignKey(CampusUPM, verbose_name="Campus", null=True, blank=True, on_delete=models.PROTECT)
     codigo = models.CharField("Siglas", max_length=16, primary_key=True)
     nombre = models.CharField("Nombre", max_length=180)
 
@@ -602,3 +667,29 @@ class Auditoria(models.Model):
     persona = models.ForeignKey(Persona, on_delete=models.PROTECT, related_name="cambios")
     accion = models.CharField(max_length=40)
     detalle = models.JSONField(default=dict)
+
+
+class Trabajo(models.Model):
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE)
+    modalidad = models.CharField(max_length=5, choices=[("upm", "UPM"), ("real", "Real"), ("tesis", "Tesis")])
+    alumno = models.CharField("Alumno", max_length=240)
+    titulo = models.TextField("Título", blank=True)
+    titulacion = models.CharField("Titulación", max_length=32, blank=True)
+    ects = models.DecimalField("ECTS", max_digits=6, decimal_places=2, null=True, blank=True,
+                               validators=[MinValueValidator(Decimal("0.01"))])
+    director = models.CharField("Director en Apolo", max_length=240, blank=True)
+    codirector = models.CharField("Codirector en Apolo", max_length=240, blank=True)
+    tutor = models.ForeignKey(Persona, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    cotutor = models.ForeignKey(Persona, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    inicio = models.DateField(null=True, blank=True)
+    fin = models.DateField(null=True, blank=True)
+    aprobado = models.BooleanField(default=False)
+    no_presentado = models.BooleanField(default=False)
+    bloqueado = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["alumno", "pk"]
+
+    @property
+    def parte(self):
+        return self.ects / (2 if self.cotutor_id or self.codirector else 1)

@@ -3,16 +3,24 @@
 {% block titulo %}{% if persona %}Editar persona{% else %}Alta de persona{% endif %}{% endblock %}
 {% block titulo_herramienta %}<h1>{% if persona %}{{ persona.get_full_name }}{% else %}Alta de persona{% endif %}</h1>{% endblock %}
 {% block contenido %}
+{% include 'personas/historial.html' with modificar=True %}
 <section class="panel formulario">
-  <a class="atras" href="{% url 'directorio' %}{% querystring %}">← Personal del Departamento</a>
-  {% if user.dirige and persona.administra %}<p><a href="{% url 'credencial' persona.pk %}{% querystring %}">Gestionar acceso por contraseña</a></p>{% endif %}
+  <h2>Datos básicos</h2>
   {% if user.dirige and persona.colectivo == 'ptgas' and persona.is_active %}
     <form method="post" action="{% url 'ptgas' persona.pk %}{% querystring %}" class="acciones">{% csrf_token %}
       {% if persona.ptgas_autorizado %}<button class="boton secundario" name="accion" value="retirar">Retirar permisos de PTGAS</button>{% else %}<button class="boton secundario" name="accion" value="autorizar">Autorizar tareas de PTGAS</button>{% endif %}
     </form>
   {% endif %}
-  <form method="post">{% csrf_token %}{% include 'personas/campos.html' %}<button class="boton boton-icono" type="submit" title="Guardar ficha" aria-label="Guardar ficha">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form>
+  <form method="post">
+    {% csrf_token %}
+    <div class="campos-persona">{% include 'personas/campos.html' %}</div>
+    <div class="acciones-en-linea acciones-persona">
+      <button class="boton boton-icono" type="submit" title="Guardar ficha" aria-label="Guardar ficha">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+      {% if persona and user.dirige and persona != user %}
+        <a class="boton peligro" href="{% url 'eliminar_persona' persona.pk %}{% querystring %}">Eliminar cuenta y datos</a>
+      {% endif %}
+    </div>
+  </form>
   <script defer src="{% static 'personas/colectivo.js' %}"></script>
 </section>
-{% include 'personas/historial.html' with modificar=True %}
 {% endblock %}

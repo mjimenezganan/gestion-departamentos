@@ -16,13 +16,13 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .cambios_tribunal import (ETIQUETAS, PAPELES, rechazar_solicitud, registrar_cambio, solicitudes_pendientes,
                                tipos_para, titulares, ultimas_solicitudes)
 from .comparacion_tribunales import ComparacionTribunales
-from .cursos import (acceso_carga_docente, acceso_catalogo, acceso_tribunales, asignaturas_coordinadas, bloquear_curso, borrar_datos_curso,
+from .cursos import (acceso_carga_docente, acceso_catalogo, acceso_tribunales, asignaturas_activas, asignaturas_coordinadas, bloquear_curso, borrar_datos_curso,
                      copiar_tribunales, exigir_curso_actual, preparar_curso, preparar_tribunales, registros_tribunales,
                      tribunal_incompleto, tribunales_del_curso, tribunales_proponibles,
                      tribunales_visibles, volver_a_herramienta)
 from .ediciones import avisar_edicion_interrumpida, confirmar_estado, fase_del_formulario, identificador_edicion
 from .listados import coincide_busqueda, ordenar, texto_busqueda, url_con_filtros
-from .models import (Area, Asignatura, CambioTribunal, Categoria, Curso, DepartamentoCatalogo, DocenteCurso, EscuelaUPM, FaseCurso,
+from .models import (Area, Asignatura, CambioTribunal, CampusUPM, Categoria, Curso, DepartamentoCatalogo, DocenteCurso, EscuelaUPM, FaseCurso,
                      MiembroComision, Persona, TipoAsignatura, Titulacion, Tribunal)
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente, exigir_admin
@@ -110,15 +110,22 @@ class DepartamentoCatalogoForm(ValorAcademicoForm):
         fields = ["codigo", "nombre"]
 
 
+class CampusUPMForm(ValorAcademicoForm):
+    class Meta:
+        model = CampusUPM
+        fields = ["codigo", "nombre"]
+
+
 class EscuelaUPMForm(ValorAcademicoForm):
     codigo = forms.CharField(label="Siglas", max_length=16, validators=[RegexValidator(r"^[A-Z0-9]+$")])
 
     class Meta:
         model = EscuelaUPM
-        fields = ["codigo", "nombre"]
+        fields = ["codigo", "nombre", "campus"]
 
 
 CATALOGOS = {
+    "campus-upm": (CampusUPM, CampusUPMForm, "Campus de la UPM"),
     "categorias": (Categoria, CategoriaForm, "Categorías profesionales"),
     "areas": (Area, AreaForm, "Áreas de conocimiento"),
     "tipos-asignatura": (TipoAsignatura, TipoAsignaturaForm, "Tipos de asignatura"),
@@ -130,6 +137,54 @@ CATALOGOS = {
 def docentes_elegibles(curso, conservar=()):
     disponibles = Q(activo=True) & (Q(persona__isnull=True) | Q(persona__is_active=True, persona__colectivo="pdi"))
     return DocenteCurso.objects.filter(curso=curso).filter(disponibles | Q(pk__in=conservar)).select_related("persona")
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def no_coordinadas(request):
+    if request.method == "POST":
+        bloquear_responsabilidades()
+        curso, actor = bloquear_curso(request), actor_vigente(request)
+    else:
+        curso, actor = exigir_curso_actual(request), request.user
+    if not acceso_tribunales(actor, curso):
+        raise PermissionDenied
+    editable = actor.administra and curso.fase.editar_tribunales
+    fichas = asignaturas_activas(curso).filter(coordinada=False).select_related(
+        "titulacion", "coordinador_prevision__persona")
+    docentes = docentes_elegibles(curso).filter(tipo=DocenteCurso.Tipo.INTERNO, persona__isnull=False).order_by(
+        "persona__last_name", "persona__first_name")
+    if request.method == "POST":
+        if not editable:
+            raise PermissionDenied
+        clave, nuevo = request.POST.get("ficha", ""), request.POST.get("coordinador")
+        if not clave.isdecimal() or nuevo is None or (nuevo and not nuevo.isdecimal()):
+            raise PermissionDenied
+        ficha = get_object_or_404(fichas, pk=clave)
+        if nuevo and not ficha.admite_prevision:
+            raise PermissionDenied
+        anterior = ficha.coordinador_prevision_id
+        ficha.coordinador_prevision = get_object_or_404(docentes, pk=nuevo) if nuevo else None
+        ficha.save(update_fields=["coordinador_prevision"])
+        auditar(actor, actor, "coordinador_prevision", curso=str(curso), asignatura=ficha.pk,
+                anterior=anterior, nuevo=ficha.coordinador_prevision_id)
+        messages.success(request, "Coordinación de la previsión actualizada.")
+        return redirect(request.get_full_path())
+    plan = request.GET.get("titulacion", "")
+    consulta = request.GET.get("q", "")
+    terminos = texto_busqueda(consulta).split()
+    if not actor.administra:
+        fichas = fichas.filter(coordinador_prevision__persona=actor, coordinador_prevision__activo=True,
+                               coordinador_prevision__curso=curso, responsabilidad__gt=0, ects__gt=0)
+    planes = sorted({(f.titulacion.codigo, f.titulacion.nombre) for f in fichas})
+    filas = [f for f in fichas if (not plan or f.titulacion.codigo == plan)
+             and coincide_busqueda(f"{f} {f.coordinador_carga or ''}", terminos)]
+    return render(request, "personas/no_coordinadas.html", {
+        "pestana_tribunales": "no_coordinadas", "filas": filas, "docentes": docentes, "editable": editable,
+        "planes": planes, "titulacion": plan, "q": consulta, "ver_carga": acceso_carga_docente(actor, curso),
+    })
 
 
 class TribunalForm(forms.ModelForm):
@@ -424,7 +479,11 @@ def catalogo(request, tipo, pk=None):
                 actor = actor_vigente(request)
                 exigir_admin(actor)
                 valor = form.save(commit=False)
-                valor.save(force_insert=registro is None, update_fields=None if registro is None else ["nombre"])
+                if tipo == "categorias" and registro is None:
+                    from .mead_catalogo import maximos_iniciales
+                    valor.maximo, valor.tras_dos = maximos_iniciales(valor.nombre)
+                campos = ["nombre", "campus"] if modelo is EscuelaUPM else ["nombre"]
+                valor.save(force_insert=registro is None, update_fields=None if registro is None else campos)
                 auditar(actor, actor, "guardar_valor", catalogo=tipo, valor=str(valor))
         except IntegrityError:
             form.add_error(None, "Ya existe ese valor.")
@@ -434,10 +493,14 @@ def catalogo(request, tipo, pk=None):
     criterios = [("nombre", "Nombre", "nombre")]
     if tipo != "categorias":
         criterios.append(("codigo", "Siglas" if tipo == "escuelas-upm" else "Código", "codigo"))
-    valores, orden = ordenar(request, modelo.objects.all(), criterios, inicial="nombre")
+    consulta = modelo.objects.all()
+    if modelo is EscuelaUPM:
+        consulta = consulta.select_related("campus")
+        criterios.append(("campus", "Campus", "campus__nombre"))
+    valores, orden = ordenar(request, consulta, criterios, inicial="nombre")
     return render(request, "personas/catalogo.html", {
         "form": form, "titulo": titulo, "tipo": tipo, "registro": registro,
-        "valores": valores, "pestana_admin": "valores", **orden,
+        "valores": valores, "pestana_admin": "capacidad" if tipo == "categorias" else "valores", **orden,
     })
 
 

@@ -32,7 +32,7 @@
       <thead><tr><th scope="col">Asignatura</th><th scope="col">Titulación</th><th scope="col">Impartición</th><th scope="col">Horas/ECTS por alumno</th>{% if puede_cambiar_reporte %}<th scope="col">Reporte</th>{% endif %}</tr></thead>
       <tbody>{% for fila in filas %}{% with asignatura=fila.ficha %}
         <tr data-fila-enlace{% if fila.requiere_revision %} data-detalle-fila="{{ fila.detalle_coordinador }}" title="{{ fila.detalle_coordinador }}"{% endif %}>
-          <td{% if fila.requiere_revision %} class="aviso-carga"{% endif %}><a data-destino-fila href="{% url 'carga_asignatura' asignatura.pk %}">{{ asignatura.nombre }}</a><small>{{ asignatura.codigo }}</small></td>
+          <td{% if fila.requiere_revision %} class="aviso-carga"{% endif %}><a data-destino-fila href="{% url 'carga_asignatura' asignatura.pk %}">{{ asignatura.nombre }}</a><small>{{ asignatura.codigo }}{% if not asignatura.coordinada %} · Previsión interna{% endif %}</small></td>
           <td>{{ asignatura.titulacion.nombre }}<small>{{ asignatura.titulacion.codigo }}</small></td><td>{{ asignatura.periodos|join:", " }}</td>
           <td{% if fila.requiere_revision %} class="aviso-carga"{% endif %}>
             {% if fila.sin_docencia %}Sin horas declaradas

@@ -97,9 +97,14 @@
       const datos = await respuesta.json();
       if (!respuesta.ok) throw new Error(datos.mensaje);
       const ignoradas = datos.asignaturas_ignoradas || [datos];
-      for (const fila of cotejo.querySelectorAll('[data-grupo-apolo], [data-horas-apolo]')) {
+      for (const fila of cotejo.querySelectorAll('[data-grupo-apolo], [data-horas-apolo], [data-prevision-apolo]')) {
         if (ignoradas.some(({ titulacion, asignatura }) => fila.dataset.plan === titulacion
             && (!asignatura || fila.dataset.asignatura === asignatura))) fila.remove();
+      }
+      const sinPrevisiones = cotejo.querySelector('[data-sin-previsiones]');
+      if (sinPrevisiones && !cotejo.querySelector('[data-prevision-apolo]')) {
+        sinPrevisiones.hidden = false;
+        sinPrevisiones.previousElementSibling?.closest('.tabla-scroll')?.remove();
       }
       if (!datos.asignatura && !datos.asignaturas_ignoradas) formulario.remove();
       if (actualizarGrupos) actualizarGrupos();

@@ -135,6 +135,16 @@ def validar_carga(curso, clases_afectadas):
     for asignatura, horas_docente in horas_por_asignatura(clases).items():
         if asignatura not in asignaturas:
             continue
+        ficha = asignaturas[asignatura]
+        if not ficha.coordinada:
+            if any(d.tipo != DocenteCurso.Tipo.INTERNO or not d.persona_id or d.curso_id != curso.pk
+                   for d in horas_docente):
+                raise ValidationError(f"«{ficha}» solo admite profesorado del Departamento.")
+            if sum(horas_docente.values()) > ficha.maximo_prevision:
+                raise ValidationError(
+                    f"«{ficha}» supera las {ficha.maximo_prevision.normalize():f} h de previsión interna "
+                    "(12 h por ECTS del Departamento entre todos los grupos y subgrupos)."
+                )
         for docente, horas in horas_docente.items():
             if docente.tipo in TIPOS_AUTORIZACION and horas > autorizadas.get((asignatura, docente.pk), 0):
                 maximo = autorizadas.get((asignatura, docente.pk), 0)

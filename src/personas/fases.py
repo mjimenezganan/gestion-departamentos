@@ -22,6 +22,10 @@ from .views import actor_vigente, exigir_admin
 
 
 PERMISOS = {
+    "TFTs y tesis": (
+        ("Acceso a TFTs", "El profesorado solo ve sus trabajos y puede solicitar los del curso en modo real. "
+         "Las tutorías de tesis se gestionan desde Administración.", "ver_tft", True),
+    ),
     "Asignaturas y Titulaciones": (
         ("Ver catálogo", "", "ver_asignaturas", True),
         ("Editar catálogo", "Añadir, modificar, borrar o restaurar.", False, "editar_asignaturas"),
@@ -37,6 +41,8 @@ PERMISOS = {
 
     "Horarios de tutorías": (
         ("Consultar todos los horarios", "El horario propio siempre está disponible.", "ver_tutorias", True),
+        ("Consultar por fecha", "Sin fecha se muestra el último horario guardado.",
+         "historial_tutorias", "historial_tutorias_admin"),
         ("Editar tutorías", "El profesorado solo puede editar sus propios horarios.", "editar_tutorias", "administrar_tutorias"),
     ),
     "Colaboraciones y Venias": (
@@ -147,7 +153,7 @@ def restaurar_fases(request):
             # Libera los nombres que se puedan haber intercambiado entre fases.
             for fase in FaseCurso.objects.all():
                 FaseCurso.objects.filter(pk=fase.pk).update(nombre=uuid4().hex)
-            permisos = {campo.name: False for campo in FaseCurso._meta.fields if isinstance(campo, BooleanField)}
+            permisos = {campo.name: campo.get_default() for campo in FaseCurso._meta.fields if isinstance(campo, BooleanField)}
             for codigo, datos in FASES_POR_DEFECTO.items():
                 FaseCurso.objects.update_or_create(pk=codigo, defaults=permisos | datos)
             auditar(actor, actor, "restaurar_fases")

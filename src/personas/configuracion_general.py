@@ -22,7 +22,11 @@ def contexto_departamento(request):
 class GeneralForm(forms.ModelForm):
     class Meta:
         model = ConfiguracionGeneral
-        fields = ["nombre_departamento", "siglas_departamento", "codigo_departamento", "max_grupos_master", "max_grupos_grado"]
+        fields = ["nombre_departamento", "siglas_departamento", "codigo_departamento",
+                  "centro_referencia", "max_grupos_master", "max_grupos_grado",
+                  "considerar_tft", "modalidad_tft", "considerar_tesis",
+                  "considerar_coordinacion_pie", "considerar_participacion_pie"]
+        widgets = {"modalidad_tft": forms.RadioSelect}
         help_texts = {
             "codigo_departamento": "Código que identifica al Departamento en ApiUPM, por ejemplo, D470.",
         }
@@ -41,7 +45,12 @@ def configurar_general(request):
             bloquear_responsabilidades()
             actor = actor_vigente(request)
             exigir_admin(actor)
-            form = GeneralForm(request.POST, instance=configuracion_general())
+            general = configuracion_general()
+            datos = request.POST.copy()
+            if "considerar_tft" not in datos:
+                # Con el selector oculto se mantiene la última fuente guardada.
+                datos["modalidad_tft"] = general.modalidad_tft
+            form = GeneralForm(datos, instance=general)
             if form.is_valid():
                 form.save()
                 auditar(actor, actor, "configurar_departamento", campos=form.changed_data)
@@ -50,7 +59,7 @@ def configurar_general(request):
     else:
         form = GeneralForm(instance=configuracion_general())
     return render(request, "personas/academico_form.html", {
-        "form": form, "titulo": "Identidad del Departamento y grupos", "pestana_admin": "general",
+        "form": form, "titulo": "Identidad del Departamento, grupos y dedicación docente", "pestana_admin": "general",
         "descripcion": "El código se aplica al catálogo y a las próximas descargas de ApiUPM. "
                        "Las coordinaciones y los porcentajes ya registrados se conservan.",
     })

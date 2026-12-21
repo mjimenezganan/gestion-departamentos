@@ -8,7 +8,7 @@ Ejecuta los comandos desde la raíz del repositorio.
 src/operacion/prueba-lite.sh
 ```
 
-El script prepara `.venv`, aplica las migraciones, carga las cuentas ficticias y arranca la aplicación en [http://127.0.0.1:8000](http://127.0.0.1:8000). La base se guarda en `private/desarrollo.sqlite3`. Pulsa **Ctrl+C** para detener el servidor.
+El script prepara `.venv`, aplica las migraciones, carga las cuentas ficticias solo al inicializar el personal y arranca la aplicación en [http://127.0.0.1:8000](http://127.0.0.1:8000). La base se guarda en `private/desarrollo.sqlite3`. Pulsa **Ctrl+C** para detener el servidor.
 
 ## Arrancar con el entorno y la base existentes
 
@@ -17,7 +17,7 @@ El script prepara `.venv`, aplica las migraciones, carga las cuentas ficticias y
 .venv/bin/python src/manage.py runserver 127.0.0.1:8000
 ```
 
-`migrate` aplica las migraciones pendientes a la base existente, incluida la de los permisos de carga docente por período. Reserva la opción `--reiniciar` del script para cuando quieras borrar la base local y empezar de cero.
+`migrate` aplica las migraciones pendientes a la base existente, incluida `0036_activar_reducciones`. Para probar el MEAD consulta la [guía de capacidad docente y TFT](capacidad-docente.md). Reserva la opción `--reiniciar` del script para cuando quieras borrar la base local y empezar de cero.
 
 ## Probar el acceso por correo sin enviar mensajes reales
 
@@ -33,7 +33,7 @@ En desarrollo con SQLite y dirección local, la aplicación escribe los archivos
 
 ## Entrar con el usuario de pruebas
 
-El usuario ficticio de Dirección es **`direccion.pruebas@upm.es`**. Para asignarle una contraseña local o cambiarla, ejecuta en otra terminal:
+Si la ficha se eliminó, volver a arrancar el script conserva el borrado. El usuario ficticio de Dirección es **`direccion.pruebas@upm.es`**. Para asignarle una contraseña local o cambiarla, ejecuta en otra terminal:
 
 ```bash
 .venv/bin/python src/manage.py credencial_local direccion.pruebas@upm.es
@@ -42,6 +42,12 @@ El usuario ficticio de Dirección es **`direccion.pruebas@upm.es`**. Para asigna
 El comando te pide la contraseña de forma interactiva. Después, entra con ese usuario en [Acceso administrativo con contraseña](http://127.0.0.1:8000/acceso/administracion/).
 
 Si ya configuraste **`director.dlsiis.etsiinf@upm.es`**, puedes usar su contraseña habitual. Desde la migración 0031 es una cuenta independiente. En **Administración → Accesos** puedes crear otras, cambiar contraseñas o eliminar cuentas.
+
+## Sustituir las cuentas ficticias
+
+En **Administración → Accesos**, crea una cuenta administrativa independiente con contraseña y comprueba el acceso en otra sesión. Desde esa cuenta podrás borrar las fichas de prueba en **Personal del Departamento** escribiendo el nombre completo de cada persona. Asigna los titulares reales de Dirección y Secretaría. Una cuenta personal sin permisos de Dirección no basta para borrar fichas.
+
+La eliminación de personas conserva los cursos, asignaturas y tribunales compartidos. Revisa los puestos vacantes y los datos de ejemplo antes de utilizar la instalación. El arranque normal conserva los borrados. Restaurar el paquete de ejemplo vuelve a cargar sus fichas.
 
 ## Ejecutar las pruebas automatizadas
 

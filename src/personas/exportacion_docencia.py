@@ -12,6 +12,7 @@ from xlsxwriter import Workbook
 
 from .calculo_docente import TIPOS_AUTORIZACION, clases_del_curso, decimal_de_horas, reparto_por_modalidad
 from .carga_docente import seleccionar_prevision
+from .configuracion_general import configuracion_general
 from .cursos import acceso_carga_docente, exigir_curso_actual
 from .estilos_excel import fondo_titulacion
 from .listados import texto_busqueda
@@ -42,9 +43,12 @@ def datos_informe(request):
             asignatura_id__in=[fila.ficha.pk for fila in seleccion["filas"]], vigente=True,
         ).values_list("asignatura_id", "beneficiario_id", "estado")
     }
+    departamento = configuracion_general().codigo_departamento
     planes = defaultdict(list)
     for fila in seleccion["filas"]:
         ficha = fila.ficha
+        if not ficha.se_reporta_en_apolo(departamento):
+            continue
         grupos = []
         for periodo, codigo in fila.grupos:
             horas = sorted(repartos.get((ficha.pk, periodo, codigo), ()),

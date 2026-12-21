@@ -104,6 +104,25 @@
       <p data-sin-diferencias-horas hidden>Las horas coinciden dentro del ámbito cotejado.</p>
     {% else %}<p>Las horas coinciden dentro del ámbito cotejado.</p>{% endif %}
   </section>
+  <section class="panel seccion-academica" aria-labelledby="apolo-prevision">
+    <h2 id="apolo-prevision">Asignaturas a cargo de otros departamentos</h2>
+    <p class="ayuda">Solo se comparan las horas del profesorado del Departamento identificado por nombre y apellidos en las asignaturas incluidas en los CSV. La diferencia es la previsión interna menos las horas de Apolo.</p>
+    {% if diferencias_internas %}
+      <div class="tabla-scroll"><table>
+        <thead><tr><th>Titulación</th><th>Asignatura</th><th>Grupo</th><th>Docente</th>
+          <th>Previsión (h)</th><th>Apolo (h)</th><th>Diferencia (h)</th><th>Comprobación</th></tr></thead>
+        <tbody>{% for clave,nombre,docente,local,apolo,diferencia,motivo in diferencias_internas %}
+          <tr data-prevision-apolo data-plan="{{ clave.0 }}" data-asignatura="{{ clave.1 }}">
+            <td>{{ clave.0 }}</td><td>{{ nombre }}<small>{{ clave.1 }}</small></td><td>{{ clave.3 }} · {{ clave.2 }}</td>
+            <td>{{ docente }}</td>
+            <td>{{ local|floatformat:"-2"|default:"—" }}</td><td>{{ apolo|floatformat:"-2"|default:"—" }}</td>
+            <td>{% if diferencia > 0 %}+{% endif %}{{ diferencia|floatformat:"-2"|default:"—" }}</td><td>{{ motivo }}</td>
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+    {% endif %}
+    <p data-sin-previsiones{% if diferencias_internas %} hidden{% endif %}>{% if asignaturas_internas %}No se han detectado diferencias en las previsiones cotejadas.{% else %}Los CSV no incluyen asignaturas comparables a cargo de otros departamentos.{% endif %}</p>
+  </section>
   </div>
 {% endif %}
 {% endblock %}

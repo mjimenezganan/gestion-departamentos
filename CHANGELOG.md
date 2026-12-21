@@ -1,5 +1,49 @@
 # Historial de cambios
 
+## 0.2.0 — 21 de diciembre de 2026
+
+Esta versión permite comparar la capacidad docente de cada persona con la docencia registrada. Incorpora los trabajos fin de titulación (TFT), las tutorías de tesis y el cálculo por campus. También permite planificar la participación del Departamento en asignaturas que coordinan otros departamentos.
+
+### Capacidad y dedicación docente
+
+- **Administración → Capacidad docente** permite editar los máximos semanales por figura, distinguir los contratos LOU y LOSU y configurar reducciones y topes por cargo. La ficha prorratea cada periodo por los días del curso, del 1 de septiembre al 31 de agosto.
+- La ficha separa **Capacidad docente** y **Docencia registrada**. Desglosa las asignaturas y los subtotales de cada semestre, incluye las horas anuales e indeterminadas sin repartirlas y suma los TFT como carga. Los totales explican los coeficientes al pasar el puntero o al enfocarlos.
+- **Administración → General** permite activar por separado la carga por TFT y las reducciones por tutoría doctoral, coordinación de PIE y participación en PIE con financiación externa. Los PIE se registran como cargos.
+- Se incorporan los cuatro campus de la UPM y su relación editable con las escuelas. El criterio departamental del apartado 2.11 aplica el factor ×1,5 cuando hay responsabilidad positiva y la clase se imparte en otro centro y otro campus. Las fusiones distinguen las semanas en cada ubicación. Véase la [guía de cálculo](doc/capacidad-docente.md).
+
+### TFT y tesis doctorales
+
+- **Docencia → TFTs y tesis** admite dos fuentes de TFT. Administración elige entre los trabajos del curso anterior reportados en Apolo y los datos reales del curso actual. El cambio conserva ambos listados.
+- La importación de Apolo acepta un TSV o texto pegado, conserva los nombres originales, asocia coincidencias únicas y consolida codirecciones. Se pueden revisar las asociaciones y añadir o editar trabajos en el listado.
+- En la modalidad del curso actual, el profesorado habilitado puede solicitar sus trabajos. Administración puede aprobarlos individualmente, por selección o por filtro. Los no presentados quedan fuera del cálculo y solo Administración puede retirar una marca puesta por ella.
+- El resumen anual permite filtrar y ordenar por docente o ECTS efectivos. Las codirecciones reparten los créditos al 50 % y los coeficientes del apartado 2.13 se aplican por tramos sucesivos. Las tutorías de tesis se registran por doctorando y fechas.
+
+### Carga docente y cotejo con Apolo
+
+- **Coordinadores y Tribunales** incorpora **Asignaturas no coordinadas por el Departamento**. Con ECTS propios asignados, Administración puede designar un coordinador interno para unir o fusionar grupos y prever horas de profesorado propio, sin colaboraciones ni venias. El límite provisional de 12 h por ECTS propio se aplica al conjunto de la asignatura.
+- La previsión interna cuenta en la ficha personal y queda fuera del informe y el Excel de subida a Apolo. **Cotejo con Apolo** muestra por separado las diferencias de horas del profesorado propio en asignaturas a cargo de otros departamentos.
+- El aula y la escuela se pueden editar al reportar docencia o después, sin perder las horas. Se corrige el error 404 al acceder a aulas sin coordinador desde Administración.
+- **Aulas y fusiones de grupos** permite filtrar por aula y escuela, incluidas las ubicaciones comunes. La opción **No ETSIINF** se adapta al centro de referencia configurado.
+
+### Personal, accesos y tutorías
+
+- Los cargos pueden solaparse y la ficha identifica los periodos coincidentes. Los días repetidos del mismo cargo computan una sola vez. Las categorías profesionales siguen sin admitir solapes. Registrar Dirección o Secretaría como cargo docente no transfiere los permisos del titular.
+- Dirección puede eliminar definitivamente una ficha y sus datos vinculados tras confirmar el nombre completo. Se liberan los mandatos afectados. El arranque de pruebas respeta las cuentas eliminadas.
+- Los datos básicos pasan al final de las fichas de consulta y edición. Se compactan el formulario personal y la edición de fases. Las contraseñas se gestionan desde **Administración → Accesos**.
+- La consulta de tutorías por fecha tiene permisos separados por fase para profesorado y Administración. El listado permite filtrar por docente y horas.
+
+### Instalación y mantenimiento
+
+- El instalador crea su directorio temporal dentro de la operación. El flujo de publicación puede recuperar desde la rama principal una versión etiquetada en un repositorio privado mediante la API autenticada.
+- Se actualizan las guías de desarrollo, copias y despliegue y se añade el [informe de seguridad de la aplicación, los proxies y MySQL](doc/informe-seguridad.md).
+
+### Actualización desde 0.1.1
+
+1. Antes de actualizar, guarda una copia de la base de datos y conserva la versión anterior del código. La actualización incluye las migraciones **0032 a 0039**. Las nuevas copias usan el formato **25** y se mantiene la lectura de formatos anteriores.
+2. Tras actualizar, revisa los contratos de ayudantes doctores pendientes de clasificar y sus fechas de inicio. Los periodos sin régimen se omiten del cálculo. Comprueba el centro de referencia y los campus pendientes de EID y EPES.
+3. En **Administración → General**, comprueba la fuente de TFT y las reducciones activas. Por defecto se usan los TFT del curso anterior y se habilitan las reducciones de tesis y PIE.
+4. Revisa los permisos de fase. El acceso del profesorado a TFT y al histórico de tutorías parte desactivado. Administración conserva el acceso a TFT y tiene habilitada por defecto la consulta histórica de tutorías.
+
 ## 0.1.1 — 17 de diciembre de 2026
 
 ### Profesorado y tutorías

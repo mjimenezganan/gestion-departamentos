@@ -23,6 +23,10 @@ Desde el formato 13, la copia del curso incluye los porcentajes de responsabilid
 
 Desde el formato 14, la copia de un curso incluye el estado del reporte de docencia para cada asignatura. Al restaurar una copia anterior, el reporte queda habilitado.
 
+El formato 20 guarda el centro de referencia en Administración y los centros de impartición en la carga de cada curso. En copias anteriores, la configuración general parte de ETSIINF y las aulas sin centro explícito muestran la referencia del Departamento.
+
+El formato 19 guarda los permisos de consulta de tutorías por fecha. Al restaurar una copia anterior se habilita esa consulta solo para Administración en todas las fases.
+
 El formato 18 separa el historial de categorías (**Personal**) de los nombramientos (**Administración**). Para recuperar ambos, restaura los dos bloques juntos. Los relevos futuros conservan su fecha y sucesor. Los relevos solo afectan a los permisos personales.
 
 Al migrar o restaurar una copia completa anterior, la categoría y los cargos de Dirección y Secretaría empiezan en fecha desconocida. Los demás cargos antiguos se sitúan en su curso, del 1 de septiembre al 30 de agosto, y quedan abiertos los del último curso registrado. Revisa esas fechas antes de utilizarlas para reducciones.

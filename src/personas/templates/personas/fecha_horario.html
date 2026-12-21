@@ -1,7 +1,13 @@
-<form method="get" class="acciones-en-linea seccion-academica">
+{% if permite_fecha %}
+<form method="get" class="acciones-en-linea seccion-academica fecha-horario" id="fecha-horario">
+  {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+  {% if horas %}<input type="hidden" name="horas" value="{{ horas }}">{% endif %}
   <label>Horario a fecha de <input type="date" name="fecha" required max="{{ hoy|date:'Y-m-d' }}" value="{{ fecha|date:'Y-m-d' }}"></label>
   <button class="boton secundario">Consultar</button>
-  {% if fecha %}<a class="boton" href="{{ request.path }}">Ahora</a>
+  {% if fecha %}<a class="boton" href="{{ request.path }}{% querystring fecha=None %}">Ahora</a>
     <span>Consulta al final del {{ fecha|date:"d/m/Y" }}</span>
   {% elif ultimo_cambio %}<span>Último cambio el {{ ultimo_cambio.cambio|date:"d/m/Y H:i:s" }}</span>{% endif %}
 </form>
+{% elif ultimo_cambio %}
+<p>Último cambio el {{ ultimo_cambio.cambio|date:"d/m/Y H:i:s" }}</p>
+{% endif %}

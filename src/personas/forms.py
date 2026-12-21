@@ -32,7 +32,7 @@ class AccesoLocal(forms.Form):
 class PersonaForm(forms.ModelForm):
     class Meta:
         model = Persona
-        fields = ["first_name", "last_name", "email", "colectivo", "area", "despacho", "is_active"]
+        fields = ["first_name", "last_name", "email", "despacho", "colectivo", "area", "is_active"]
         labels = {"is_active": "Acceso habilitado", "area": "Área de conocimiento"}
 
     def __init__(self, *args, curso, **kwargs):
@@ -88,6 +88,14 @@ class TraspasoForm(forms.Form):
 
 
 class FiguraForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        from .mead_catalogo import AYUDANTE_DOCTOR
+        super().__init__(*args, **kwargs)
+        campo = self.fields["categoria"]
+        campo.queryset = campo.queryset.exclude(nombre=AYUDANTE_DOCTOR)
+        if self.instance.pk and self.instance.categoria.nombre == AYUDANTE_DOCTOR:
+            campo.help_text = "El contrato no indica el régimen. Selecciona LOU o LOSU antes de guardar."
+
     class Meta:
         model = PeriodoCategoria
         fields = ["categoria", "inicio", "fin"]
@@ -105,14 +113,17 @@ class NombramientoForm(forms.ModelForm):
     def __init__(self, *args, dirige, **kwargs):
         super().__init__(*args, **kwargs)
         cargo = self.fields["cargo"]
-        if self.instance.directivo:
+        if self.instance.cargo_id != "tutor_tesis_doctoral":
+            cargo.queryset = cargo.queryset.exclude(pk="tutor_tesis_doctoral")
+        if self.instance.mandato:
             cargo.disabled = True
-        elif dirige and not self.instance.pk:
-            cargo.help_text = ("Para un relevo de Dirección o Secretaría, edita el mandato del titular actual. "
-                               "Aquí puedes registrar mandatos anteriores sin dejar vacantes.")
+            cargo.help_text = "Este mandato controla el acceso administrativo. Para cambiar el titular, usa Traspasar."
+        elif dirige:
+            cargo.help_text = ("Los cargos pueden coincidir en fechas. Registrar Dirección o Secretaría aquí "
+                               "no concede acceso administrativo. Para cambiar el titular, usa Traspasar.")
         else:
             cargo.queryset = cargo.queryset.exclude(pk__in=Responsabilidad.Tipo.values)
-        if self.instance.directivo and self.instance.vigente and not self.instance.fin:
+        if self.instance.mandato and self.instance.vigente and not self.instance.fin:
             campo = self.fields["sucesor"]
             campo.queryset = Persona.objects.filter(is_active=True, colectivo="pdi").exclude(pk=self.instance.persona_id)
             campo.label_from_instance = lambda p: p.get_full_name()

@@ -3,7 +3,9 @@
 {% block titulo_herramienta %}<div><h1>{% if directorio %}Ficha docente{% else %}Mi ficha{% endif %}</h1><p>{{ persona.get_full_name }}</p></div>{% endblock %}
 {% block contenido %}
 {% if directorio %}<a class="atras" href="{% url 'profesorado' %}{% querystring %}">← Profesorado</a>{% endif %}
+{% include 'personas/historial.html' %}
 <section class="panel estrecho">
+  <h2>Datos básicos</h2>
   <dl class="ficha">
     <dt>Correo UPM</dt><dd>{{ persona.email }}</dd>
     <dt>Colectivo</dt><dd>{{ persona.get_colectivo_display }}</dd>
@@ -15,5 +17,4 @@
     {% if persona.area %}<dt>Área de conocimiento</dt><dd>{{ persona.area }}</dd>{% endif %}
   </dl>
 </section>
-{% include 'personas/historial.html' %}
 {% endblock %}

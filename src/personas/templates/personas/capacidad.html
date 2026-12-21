@@ -1,0 +1,43 @@
+{% extends 'personas/administracion_base.html' %}
+{% load l10n %}
+{% block contenido_admin %}
+<section class="panel listado">
+  <div class="titulo-seccion"><h2>Máximos de docencia · h/semana</h2><a href="{% url 'catalogo' 'categorias' %}">Gestionar categorías profesionales</a></div>
+  <p>El segundo valor se aplica desde el segundo aniversario del contrato. Si queda vacío se mantiene el primero.</p>
+  {% if pendientes %}
+    <details>
+      <summary>Ayudantes doctores pendientes de clasificar ({{ pendientes|length }} periodos)</summary>
+      <p>Selecciona el régimen LOU o LOSU en cada contrato. Hasta entonces se omite su aportación al máximo.</p>
+      <ul>{% for periodo in pendientes %}
+        <li><a href="{% url 'periodo' periodo.persona_id 'figura' periodo.pk %}">{{ periodo.persona.get_full_name }}</a>
+          · {{ periodo.inicio|date:"d/m/Y"|default:"Inicio desconocido" }} – {{ periodo.fin|date:"d/m/Y"|default:"sin fin" }}</li>
+      {% endfor %}</ul>
+    </details>
+  {% endif %}
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Figura</th><th>Máximo</th><th>Desde el tercer año</th><th>Acción</th></tr></thead>
+    <tbody>{% for f in figuras %}
+      <tr><th scope="row">{{ f }}</th>
+        <td><input aria-label="Máximo de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="maximo" value="{{ f.maximo|unlocalize }}" required></td>
+        <td><input aria-label="Desde el tercer año de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="tras_dos" value="{{ f.tras_dos|default_if_none:''|unlocalize }}"></td>
+        <td><form id="f{{ f.pk }}" method="post">{% csrf_token %}<button class="boton" name="figura" value="{{ f.pk }}">Guardar</button></form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel listado" id="reducciones">
+  <h2>Reducciones por cargo · h/semana</h2>
+  <p>Registra en la ficha solo fechas elegibles. Los PIE cuentan durante la ejecución y la participación exige financiación externa. Las prácticas externas deben ser oficiales y tener al menos 15 alumnos.</p>
+  <details><summary>Añadir cargo</summary><form method="post">{% csrf_token %}{{ nuevo.as_p }}<button class="boton">Añadir</button></form></details>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Anexo</th><th>Cargo</th><th>Reducción</th><th>Tope opcional</th><th>Acción</th></tr></thead>
+    <tbody>{% for c in cargos %}{% include 'personas/reduccion.html' %}{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel listado">
+  <h2>Tesis y actividad reconocida</h2>
+  <div class="tabla-scroll"><table><thead><tr><th>Anexo</th><th>Actividad</th><th>Por doctorando</th><th>Tope conjunto</th><th>Acción</th></tr></thead>
+  <tbody>{% include 'personas/reduccion.html' with c=tesis %}</tbody></table></div>
+  <p>2.13 · La dirección de TFT suma carga docente. Cada 12 ECTS aportan 0,5 h/semana. La codirección reparte los créditos al 50 %. Coeficientes sucesivos de 1 hasta 60 ECTS, 0,8 hasta 84, 0,5 hasta 120 y 0,1 en adelante.</p>
+  <p>2.12 · Inglés. Factor 1,5 para docencia acreditada en memoria y guía, salvo enseñanza del idioma. Pendiente de aplicar a los grupos.</p>
+</section>
+{% endblock %}
