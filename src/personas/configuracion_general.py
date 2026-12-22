@@ -24,7 +24,7 @@ class GeneralForm(forms.ModelForm):
         model = ConfiguracionGeneral
         fields = ["nombre_departamento", "siglas_departamento", "codigo_departamento",
                   "centro_referencia", "max_grupos_master", "max_grupos_grado",
-                  "considerar_tft", "modalidad_tft", "considerar_tesis",
+                  "considerar_tft", "modalidad_tft", "reparto_docente", "considerar_tesis",
                   "considerar_coordinacion_pie", "considerar_participacion_pie"]
         widgets = {"modalidad_tft": forms.RadioSelect}
         help_texts = {
@@ -47,6 +47,7 @@ def configurar_general(request):
             exigir_admin(actor)
             general = configuracion_general()
             datos = request.POST.copy()
+            datos.setdefault("reparto_docente", general.reparto_docente)
             if "considerar_tft" not in datos:
                 # Con el selector oculto se mantiene la última fuente guardada.
                 datos["modalidad_tft"] = general.modalidad_tft

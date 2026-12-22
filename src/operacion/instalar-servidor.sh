@@ -264,9 +264,9 @@ version_actual=
 accion=$(ui --menu 'Elige una operación' 12 74 3 \
   instalar 'Instalar o continuar una instalación' \
   actualizar 'Actualizar a una release') || exit 0
-version=$(preguntar 'Versión publicada (por ejemplo, 0.2.2)' "${version_actual:-0.2.2}") || exit 0
+version=$(preguntar 'Versión publicada (por ejemplo, 0.3.0)' "${version_actual:-0.3.0}") || exit 0
 version=${version#v}
-[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fallar 'Indica una versión como 0.2.2.'
+[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fallar 'Indica una versión como 0.3.0.'
 if [[ $accion == instalar && -n $version_actual && $version_actual != "$version" ]]; then
   fallar "La versión instalada es $version_actual. Elige Actualizar para cambiarla."
 fi

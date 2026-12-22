@@ -313,6 +313,9 @@ def comunes_de_copia(copia, documentos):
     if admin is not None and copia.manifiesto["version"] < 23:
         for general in admin["general"]:
             general.update(dict.fromkeys(REDUCCIONES_V23, True))
+    if admin is not None and copia.manifiesto["version"] < 28:
+        for general in admin["general"]:
+            general["reparto_docente"] = "proporcional"
     return personal, admin
 
 

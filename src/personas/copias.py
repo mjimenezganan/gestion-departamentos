@@ -19,7 +19,7 @@ from django.utils import timezone
 from . import models as m
 
 
-VERSION = 27
+VERSION = 28
 CATALOGOS_PERSONAL = {
     "unidades_docentes": m.UnidadDocente, "grupos": m.GrupoDepartamento, "unidades_gasto": m.UnidadGasto,
 }
@@ -482,6 +482,10 @@ def documentos_validados(manifiesto, esquema, zip_copia):
             esperados = set(campos(modelo)) if modelo else {"email", "ptgas_autorizado", "ptgas_gestiona_fases"}
             if modelo is m.Persona and manifiesto["version"] >= 27:
                 esperados.update(ADSCRIPCIONES)
+            if modelo is m.ConfiguracionGeneral and manifiesto["version"] < 28:
+                esperados.remove("reparto_docente")
+            if modelo is m.Trabajo and manifiesto["version"] < 28:
+                esperados.remove("finalizado")
             if modelo is m.Categoria and manifiesto["version"] < 26:
                 esperados.remove("tutorias")
             if modelo is m.EscuelaUPM and manifiesto["version"] < 24:

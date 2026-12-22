@@ -292,6 +292,11 @@ class Titulacion(models.Model):
 
 class ConfiguracionGeneral(models.Model):
     considerar_tft = models.BooleanField("Considerar carga por TFTs", default=True)
+    reparto_docente = models.CharField("Reparto de referencia del panel de gestión", max_length=12,
+                                        default="proporcional", choices=[
+        ("proporcional", "Proporcional a la capacidad disponible"),
+        ("igual", "Media común menos las reducciones individuales"),
+    ])
     modalidad_tft = models.CharField("Cómo considerar carga por TFTs", max_length=4, default="upm", choices=[
         ("upm", "Datos UPM del curso anterior"),
         ("real", "Datos reales del curso actual"),
@@ -727,11 +732,18 @@ class Trabajo(models.Model):
     inicio = models.DateField(null=True, blank=True)
     fin = models.DateField(null=True, blank=True)
     aprobado = models.BooleanField(default=False)
+    finalizado = models.BooleanField(default=False)
     no_presentado = models.BooleanField(default=False)
     bloqueado = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["alumno", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(finalizado=False) | models.Q(modalidad="real", aprobado=True, no_presentado=False),
+                name="tft_finalizado_aprobado",
+            ),
+        ]
 
     @property
     def parte(self):

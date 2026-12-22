@@ -8,7 +8,7 @@ from django.db.models import Prefetch, Q, Sum
 
 from .calculo_docente import SEMANAS, decimal_de_horas
 from .mead_catalogo import AYUDANTE_DOCTOR, TESIS
-from .models import Cargo, GrupoClase, MatriculaEnClase, Trabajo
+from .models import Cargo, GrupoClase, HorasDeClase, MatriculaEnClase, Trabajo
 
 
 DIA = timedelta(days=1)
@@ -74,7 +74,13 @@ def aplicar_tope(cargo, cantidad=1):
     return min(horas, cargo.limite) if cargo.limite is not None else horas
 
 
-def dedicacion(persona, curso, general, figuras, cargos):
+def dedicacion(persona, curso, general, figuras, cargos, *, trabajos=None, clases=None, regla_tesis=None):
+    if trabajos is None:
+        trabajos = list(Trabajo.objects.filter(Q(tutor=persona) | Q(cotutor=persona), curso=curso,
+                                               modalidad__in=["tesis", general.modalidad_tft]))
+    if clases is None:
+        clases = clases_por_persona(curso, [persona.pk])[persona.pk]
+    reducciones = dict.fromkeys(("tesis", "pie", "cargos"), Decimal(0))
     primero, ultimo = limites(curso)
     dias = (ultimo - primero).days + 1
     filas, avisos, tesis = [], [], []
@@ -89,7 +95,7 @@ def dedicacion(persona, curso, general, figuras, cargos):
                           dias=cantidad, valor=valor))
         return semanal * cantidad
 
-    bruto = gestion = Decimal(0)
+    bruto = Decimal(0)
     for figura in figuras:
         a, b = intervalo(figura)
         if b < a:
@@ -137,20 +143,22 @@ def dedicacion(persona, curso, general, figuras, cargos):
             else:
                 unidos.append((a, b))
         for a, b in unidos:
-            gestion += linea(a, b, cargo.nombre, aplicar_tope(cargo), "Reducción")
-    trabajos = Trabajo.objects.filter(curso=curso)
-    tutelas = trabajos.filter(modalidad="tesis", tutor=persona)
-    if general.considerar_tesis and tutelas.exists():
+            concepto = "pie" if cargo.pk in activas else "cargos"
+            reducciones[concepto] += linea(a, b, cargo.nombre, aplicar_tope(cargo), "Reducción")
+    tutelas = [t for t in trabajos if t.modalidad == "tesis" and t.tutor_id == persona.pk]
+    if general.considerar_tesis and tutelas:
         if tesis:
             avisos.append("Las tesis detalladas sustituyen el nombramiento genérico de tutoría doctoral.")
         tesis = [intervalo(t) for t in tutelas if intervalo(t)[0] <= intervalo(t)[1]]
     if tesis:
-        for a, b, n, horas in tramos_tesis(tesis, Cargo.objects.get(pk=TESIS)):
-            gestion += linea(a, b, f"Tutoría doctoral ({n})", horas, "Reducción")
+        for a, b, n, horas in tramos_tesis(tesis, regla_tesis or Cargo.objects.get(pk=TESIS)):
+            reducciones["tesis"] += linea(a, b, f"Tutoría doctoral ({n})", horas, "Reducción")
+    gestion = sum(reducciones.values())
     neto = (bruto - gestion) / dias
     return dict(filas=sorted(filas, key=lambda f: f["inicio"]), avisos=avisos, bruto=bruto / dias,
                 gestion=gestion / dias, capacidad=neto, anual=neto * SEMANAS_CURSO,
-                carga=docencia_registrada(persona, curso, general))
+                reducciones={k: v / dias for k, v in reducciones.items()},
+                carga=docencia_registrada(clases, trabajos, general))
 
 
 def tramos_clase(clase):
@@ -186,18 +194,26 @@ def lista_factores(horas_por_factor):
             for factor, horas in sorted(horas_por_factor.items())]
 
 
-def carga_asignaturas(persona, curso, referencia):
-    clases = GrupoClase.objects.filter(
-        curso=curso, horas__docente__curso=curso, horas__docente__persona=persona,
-    ).annotate(total=Sum("horas__horas")).select_related("centro").prefetch_related(
+def clases_por_persona(curso, personas):
+    horas = (HorasDeClase.objects.filter(docente__curso=curso, docente__persona_id__in=personas, clase__curso=curso)
+             .values("docente__persona_id", "clase_id").annotate(total=Sum("horas")))
+    clases = GrupoClase.objects.filter(pk__in={h["clase_id"] for h in horas}).select_related("centro").prefetch_related(
         Prefetch("matriculas", queryset=MatriculaEnClase.objects.select_related("asignatura__titulacion")),
         "fusiones_entrantes__centro",
     )
+    por_id = {clase.pk: clase for clase in clases}
+    reparto = defaultdict(list)
+    for h in horas:
+        reparto[h["docente__persona_id"]].append((por_id[h["clase_id"]], h["total"]))
+    return reparto
+
+
+def carga_asignaturas(clases, referencia):
     por_periodo = defaultdict(lambda: defaultdict(lambda: defaultdict(Fraction)))
-    for clase in clases:
+    for clase, horas_clase in clases:
         asignaturas = [m.asignatura for m in clase.matriculas.all()] or [None]
         # Mismo reparto por matrícula que en calculo_docente, sin redondear grupos compartidos.
-        parte = Fraction(clase.total) / len(asignaturas)
+        parte = Fraction(horas_clase) / len(asignaturas)
         for centro, fraccion in tramos_clase(clase):
             centro = centro or referencia
             for asignatura in asignaturas:
@@ -233,13 +249,10 @@ def carga_asignaturas(persona, curso, referencia):
     return bloques, lista_factores(curso_completo), decimal_de_horas(anual)
 
 
-def docencia_registrada(persona, curso, general):
-    bloques, factores, clases = carga_asignaturas(persona, curso, general.centro_referencia)
-    trabajos = []
-    if general.considerar_tft:
-        dirigidos = Trabajo.objects.filter(Q(tutor=persona) | Q(cotutor=persona),
-                                          curso=curso, modalidad=general.modalidad_tft)
-        trabajos = list(computables(dirigidos))
+def docencia_registrada(clases, trabajos_curso, general):
+    bloques, factores, clases = carga_asignaturas(clases, general.centro_referencia)
+    trabajos = [t for t in computables(trabajos_curso)
+                if general.considerar_tft and t.modalidad == general.modalidad_tft]
     ects = sum((t.parte for t in trabajos), Decimal(0))
     tft = horas_tft(ects)
     total = clases + tft * SEMANAS_CURSO

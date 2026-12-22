@@ -1,0 +1,22 @@
+{% extends 'personas/base.html' %}
+{% load mead %}
+{% block titulo %}Revisar trabajos{% endblock %}
+{% block titulo_herramienta %}<h1>TFTs y tesis</h1>{% endblock %}
+{% block contenido %}
+<section class="panel listado solicitudes-pendientes">
+  <h2>{% if accion == 'aprobar' %}Aprobar trabajos{% else %}Confirmar finalización de trabajos{% endif %} · {{ curso_actual }}</h2>
+  <form method="post" class="acciones-listado">
+    {% include 'personas/curso_tft.html' %}
+    <input type="hidden" name="accion" value="{{ accion }}">
+    <input type="hidden" name="confirmacion_lote" value="{{ firma }}">
+    <ul>{% for t in lote %}
+      <li><strong>{{ t.alumno }}</strong> · {{ t.titulo }} · {{ t.titulacion }} · {{ t.ects|cifra_mead }} ECTS · {{ t.tutor.get_full_name }}{% if t.cotutor %} y {{ t.cotutor.get_full_name }}{% endif %}</li>
+    {% endfor %}</ul>
+    {% if accion == 'finalizar' %}<p>Los trabajos finalizados quedarán cerrados a cambios.</p>{% endif %}
+    <div class="acciones-en-linea">
+      <button class="boton">Confirmar</button>
+      <a class="boton secundario" href="{{ volver }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

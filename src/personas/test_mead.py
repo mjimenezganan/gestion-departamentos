@@ -186,8 +186,10 @@ class PruebasMEAD(TestCase):
         self.assertEqual(self.client.post(url, cambios).status_code, 403)
         self.entrar(self.admin)
         filtro = url + f"?profesor={self.docente.pk}&plan=01"
-        self.assertContains(self.client.post(filtro, cambios), "Confirmar")
-        self.assertRedirects(self.client.post(filtro, {**cambios, "confirmar": "1"}), filtro)
+        revision = self.client.post(filtro, cambios)
+        self.assertContains(revision, "Confirmar")
+        self.assertNotContains(revision, "Privado")
+        self.assertRedirects(self.client.post(filtro, {**cambios, "confirmacion_lote": revision.context["firma"]}), filtro)
         self.assertEqual(self.ficha()["carga"]["tft"], Decimal("0.5"))
         otro.refresh_from_db()
         self.assertFalse(otro.aprobado)
@@ -198,12 +200,40 @@ class PruebasMEAD(TestCase):
         self.assertEqual(self.client.post(url, {**cambios, "accion": "presentado"}).status_code, 403)
         self.assertEqual(self.client.post(url + f"?editar={t.pk}", datos).status_code, 403)
 
+    def test_finalizacion_por_lote(self):
+        ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={"modalidad_tft": "real"})
+        t = Trabajo.objects.create(curso=self.curso, modalidad="real", tutor=self.docente, alumno="Alumno", ects=12)
+        url = self.entrar(self.admin)
+        datos = dict(curso=2023, modo="real", accion="finalizar", seleccion=t.pk)
+        self.assertRedirects(self.client.post(url, datos), url)
+        t.aprobado = True
+        t.save()
+        firma = self.client.post(url, datos).context["firma"]
+        t.ects = 6
+        t.save()
+        self.assertRedirects(self.client.post(url, dict(datos, confirmacion_lote=firma)), url)
+        t.refresh_from_db()
+        self.assertFalse(t.finalizado)
+        firma = self.client.post(url, datos).context["firma"]
+        self.curso.fase.ver_tft = True
+        self.curso.fase.save()
+        self.entrar(self.docente)
+        self.assertEqual(self.client.post(url, dict(datos, confirmacion_lote=firma)).status_code, 403)
+        self.entrar(self.admin)
+        self.assertRedirects(self.client.post(url, dict(datos, confirmacion_lote=firma)), url)
+        self.assertContains(self.client.get(url + "?estado=finalizado"), "Alumno")
+        t.refresh_from_db()
+        self.assertTrue(t.finalizado)
+        self.assertEqual(self.ficha()["carga"]["tft"], Decimal("0.25"))
+        self.assertEqual(self.client.get(url + f"?editar={t.pk}").status_code, 403)
+        self.assertEqual(self.client.post(url, dict(datos, accion="ausente", id=t.pk)).status_code, 403)
+
     def test_titulos_y_ayuda_de_trabajos(self):
         ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={"modalidad_tft": "real"})
         url = self.entrar(self.admin)
         trabajos = self.client.get(url)
         self.assertContains(trabajos, "<h1>TFTs y tesis</h1>")
-        self.assertContains(trabajos, 'data-detalle-catalogo="Solo cuentan los aprobados y presentados.')
+        self.assertContains(trabajos, 'data-detalle-catalogo="Los aprobados computan salvo si se marcan como no presentados.')
         self.assertNotContains(trabajos, '<p class="detalle-mead">Solo cuentan')
         tesis = self.client.get(url + "?tesis=1")
         self.assertContains(tesis, ">Tutorías de tesis</h2>")
@@ -355,6 +385,95 @@ class PruebasMEAD(TestCase):
         comprobar("0.1", "0.5")
         self.assertEqual(Trabajo.objects.count(), 2)
 
+    def test_panel_repartos_y_permisos(self):
+        from .models import DocenteCurso, GrupoClase, HorasDeClase
+        url = reverse("panel_docente")
+        self.entrar(self.docente)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.entrar(self.admin)
+        self.assertContains(self.client.get(url), "No hay profesorado interno")
+        config, _ = ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={"modalidad_tft": "real"})
+        personas = [self.admin, self.docente]
+        Nombramiento.objects.filter(persona__in=personas).delete()
+        PeriodoCategoria.objects.filter(persona__in=personas).delete()
+        for p, horas in zip(personas, (4, 8)):
+            PeriodoCategoria.objects.create(persona=p, categoria=Categoria.objects.create(nombre=f"Prueba {horas}", maximo=horas))
+            DocenteCurso.objects.create(curso=self.curso, persona=p, tipo="interno")
+        cargo = Cargo.objects.create(codigo="prueba", nombre="Prueba", reduccion=2)
+        Nombramiento.objects.create(persona=self.docente, cargo=cargo)
+        clase = GrupoClase.objects.create(curso=self.curso, periodo="1S")
+        persona = DocenteCurso.objects.get(persona=self.docente, curso=self.curso)
+        HorasDeClase.objects.create(clase=clase, docente=persona, horas=45)
+        for periodo, horas in (("2S", 36), ("A", 27), ("I", 27)):
+            grupo = GrupoClase.objects.create(curso=self.curso, periodo=periodo)
+            HorasDeClase.objects.create(clase=grupo, docente=persona, horas=horas)
+        externo = DocenteCurso.objects.create(curso=self.curso, tipo="externo", nombre="Externo")
+        HorasDeClase.objects.create(clase=clase, docente=externo, horas=20)
+        Trabajo.objects.create(curso=self.curso, tutor=self.docente, alumno="Ejemplo", modalidad="real", aprobado=True, ects=12)
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, "Proporcional · Referencia")
+        self.assertEqual(respuesta.context["cantidad"], 2)
+        self.assertEqual(respuesta.context["otras"], 20)
+        totales = respuesta.context["totales"]
+        self.assertEqual((totales["maxima"], totales["cargos"], totales["disponible"]), (360, 60, 300))
+        self.assertEqual((totales["presenciales"], totales["tft"], totales["total"]), (135, 15, 150))
+        filas = {f["persona"]: f for f in respuesta.context["filas"]}
+        self.assertContains(respuesta, "Cobertura de la capacidad docente")
+        self.assertEqual(filas[self.admin]["cobertura"], [0] * 5)
+        self.assertEqual(filas[self.docente]["cobertura"], [25, 20, 30, Decimal(25) / 3, Decimal(250) / 3])
+        self.assertEqual(filas[self.admin]["objetivo"], 60)
+        self.assertEqual(filas[self.docente]["objetivo"], 90)
+        self.assertEqual(filas[self.docente]["igual"], 45)
+        config.reparto_docente = "igual"
+        config.save()
+        contexto = self.client.get(url, {"q": self.docente.first_name, "unidad": "semana"}).context
+        self.assertEqual(contexto["totales"]["total"], 5)
+        fila, = contexto["filas"]
+        self.assertEqual(fila["diferencia"], Decimal("3.5"))
+        self.assertEqual(fila["cobertura"], filas[self.docente]["cobertura"])
+        DocenteCurso.objects.filter(persona=self.admin).update(activo=False)
+        PeriodoCategoria.objects.filter(persona=self.docente).delete()
+        respuesta = self.client.get(url)
+        self.assertEqual(respuesta.context["cantidad"], 1)
+        self.assertContains(respuesta, "Sin capacidad disponible")
+        self.assertIsNone(respuesta.context["filas"][0]["proporcional"])
+        self.assertIsNone(respuesta.context["filas"][0]["cobertura"])
+
+    def test_medias_y_filtros_del_panel(self):
+        from .models import DocenteCurso, GrupoClase, GrupoDepartamento, HorasDeClase, UnidadDocente
+
+        self.entrar(self.admin)
+        url = reverse("panel_docente")
+        unidad = UnidadDocente.objects.get(nombre="Programación")
+        grupo = GrupoDepartamento.objects.get(nombre="Redes")
+        Persona.objects.filter(pk=self.docente.pk).update(unidad_docente=unidad, grupo=grupo)
+        Persona.objects.filter(pk=self.admin.pk).update(unidad_docente=unidad, grupo=None)
+        for persona in (self.docente, self.admin):
+            d = DocenteCurso.objects.create(curso=self.curso, persona=persona, tipo="interno")
+            if persona == self.docente:
+                clase = GrupoClase.objects.create(curso=self.curso, periodo="2S")
+                HorasDeClase.objects.create(clase=clase, docente=d, horas=90)
+
+        respuesta = self.client.get(url, {"grupo": grupo.pk})
+        self.assertContains(respuesta, 'name="unidad_docente"')
+        self.assertContains(respuesta, 'name="grupo"')
+        self.assertContains(respuesta, 'data-detalle-catalogo="Cada porcentaje')
+        self.assertContains(respuesta, 'data-detalle-catalogo="La diferencia')
+        self.assertNotContains(respuesta, reverse("ficha_docente", args=[self.admin.pk]))
+        self.assertContains(respuesta, reverse("ficha_docente", args=[self.docente.pk]), count=2)
+        departamento, redes = respuesta.context["comparacion"]
+        self.assertEqual((departamento["total"], redes["total"]), (45, 90))
+        self.assertEqual(respuesta.context["totales"]["total"], 90)
+        filtros = {"grupo": grupo.pk, "unidad_docente": unidad.pk, "unidad": "semana", "q": "nadie"}
+        datos = self.client.get(url, filtros).context
+        self.assertFalse(datos["filas"])
+        self.assertEqual([m["total"] for m in datos["comparacion"]], [Decimal("1.5"), Decimal("1.5"), 3, 3])
+        datos = self.client.get(url, {"unidad_docente": "sin"}).context
+        self.assertFalse(datos["filas"])
+        self.assertIsNone(datos["comparacion"][1]["total"])
+        fila, = self.client.get(url, {"grupo": "sin"}).context["filas"]
+        self.assertEqual(fila["persona"], self.admin)
+
     def test_general_selector_y_conservacion_de_fuente(self):
         self.entrar(self.admin)
         url = reverse("configurar_general")
@@ -366,9 +485,10 @@ class PruebasMEAD(TestCase):
         datos = {"nombre_departamento": "Pruebas", "siglas_departamento": "PR", "codigo_departamento": "D470",
                  "centro_referencia": "ETSIINF", "max_grupos_master": 1, "max_grupos_grado": 5}
         self.assertRedirects(self.client.post(url, {
-            **datos, "considerar_tft": "on", "modalidad_tft": "real", "considerar_participacion_pie": "on",
+            **datos, "reparto_docente": "igual", "considerar_tft": "on", "modalidad_tft": "real", "considerar_participacion_pie": "on",
         }), url)
         config = ConfiguracionGeneral.objects.get(pk=1)
+        self.assertEqual(config.reparto_docente, "igual")
         self.assertTrue(config.considerar_tft and config.considerar_participacion_pie)
         self.assertFalse(config.considerar_tesis or config.considerar_coordinacion_pie)
         self.assertEqual(config.modalidad_tft, "real")

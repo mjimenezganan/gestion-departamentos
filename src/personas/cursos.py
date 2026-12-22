@@ -124,6 +124,8 @@ def volver_tras_modo_profesor(request, curso, actor):
         return destino if actor.administra else reverse("inicio")
     if curso is None:
         return reverse("inicio")
+    if vista == "panel_docente":
+        return destino if actor.administra else reverse("inicio")
     if vista == "trabajos":
         return reverse("trabajos") if acceso_tft(actor, curso) else reverse("inicio")
     if ruta.startswith("tutorias/"):
@@ -222,7 +224,7 @@ def seccion_menu(request):
     ruta = request.path_info.strip("/").split("/", 1)[0]
     if ruta in {"personas", "mi-ficha", "profesorado", "responsabilidades", "tutorias"}:
         return "personal"
-    if ruta in {"tfts-y-tesis", "catalogo-docente", "tribunales", "carga-docente", "colaboraciones-y-venias"}:
+    if ruta in {"panel-docente", "tfts-y-tesis", "catalogo-docente", "tribunales", "carga-docente", "colaboraciones-y-venias"}:
         return "docencia"
     if ruta == "administracion":
         return "administracion"

@@ -569,7 +569,7 @@ table .marca-cambio { color: inherit; font-weight: var(--peso-etiqueta); }
 #resumen.trabajos { scroll-margin-top: 9rem; }
 .trabajos form.detalle-mead { margin: .5rem 1rem 1rem; }
 .trabajos #edicion :is([name="director"], [name="codirector"]) { color: var(--secundario); font-size: .8rem; }
-:is(.trabajos, .capacidad) h2[data-detalle-catalogo] { text-decoration: none; }
+:is(.trabajos, .capacidad, #balance-docente) h2[data-detalle-catalogo] { text-decoration: none; }
 .trabajos .filtros select:has(option[value=""]:checked),
 .trabajos .filtros input::placeholder { color: var(--secundario); opacity: 1; }
 .trabajos .filtros option { color: var(--texto); }
@@ -591,3 +591,26 @@ table .marca-cambio { color: inherit; font-weight: var(--peso-etiqueta); }
 .selector-fuente label:hover span { background: var(--fondo); }
 .selector-fuente input:checked + span { background: var(--azul-oscuro); color: white; font-weight: var(--peso-etiqueta); }
 .selector-fuente input:focus-visible + span { outline: 3px solid var(--azul); outline-offset: 2px; z-index: 1; }
+
+.balance-cifras {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--borde);
+  font-variant-numeric: tabular-nums;
+}
+.balance-cifras > div { background: var(--fondo); padding: 1rem; }
+.balance-cifras dt { color: var(--secundario); font-weight: 600; }
+.balance-cifras dd { color: var(--azul-oscuro); margin: .25rem 0; font-size: 1.65rem; font-weight: 720; }
+.balance-cifras > div:last-child { background: var(--azul-oscuro); color: white; }
+.balance-cifras dd span { display: block; font-size: .85rem; font-weight: normal; color: var(--secundario); }
+.balance-cifras > div:last-child :is(dt, dd, span) { color: inherit; }
+.balance-tabla :is(td, th):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.balance-tabla td:first-child { min-width: 13rem; white-space: normal; }
+.balance-tabla td small { display: block; color: #854000; }
+@media (max-width: 56rem) {
+  .balance-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 34rem) {
+  .balance-cifras { grid-template-columns: 1fr; }
+}

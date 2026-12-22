@@ -1,8 +1,10 @@
 import csv
+from hashlib import sha256
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
@@ -112,29 +114,64 @@ def filtrar(request, trabajos, actor, profesores):
     if texto := request.GET.get("q", "").strip():
         trabajos = trabajos.filter(Q(alumno__icontains=texto) | Q(titulo__icontains=texto)
                                    | Q(director__icontains=texto) | Q(codirector__icontains=texto))
+    if estado := ESTADOS.get(request.GET.get("estado")):
+        trabajos = trabajos.filter(~Q(modalidad="real") | estado[1])
     return trabajos
+
+
+ESTADOS = {
+    "pendiente": ("Pendiente de aprobación", Q(aprobado=False, no_presentado=False)),
+    "aprobado": ("Pendiente de finalización", Q(aprobado=True, finalizado=False, no_presentado=False)),
+    "finalizado": ("Finalizado", Q(finalizado=True)),
+    "ausente": ("No presentado", Q(no_presentado=True)),
+}
+
+
+def revisar_lote(request, actor, curso, filas, volver, accion):
+    exigir_admin(actor)
+    finalizar = accion == "finalizar"
+    seleccion = filas.filter(ESTADOS["aprobado" if finalizar else "pendiente"][1])
+    firma = request.POST.get("confirmacion_lote")
+    if firma:
+        try:
+            revision = signing.loads(firma, salt="lote-tft", max_age=1800)
+        except signing.BadSignature:
+            messages.error(request, "Confirmación caducada o inválida. Revisa de nuevo la selección.")
+            return redirect(volver)
+        ids = revision["ids"]
+    elif "todos" in request.POST:
+        ids = list(seleccion.values_list("pk", flat=True))
+    else:
+        ids = [identificador(v) for v in request.POST.getlist("seleccion")]
+    lote = list(seleccion.filter(pk__in=ids).order_by("pk"))
+    if not ids or len(lote) != len(ids):
+        messages.warning(request, "Selecciona trabajos de la misma fase pendientes de "
+                         + ("finalización." if finalizar else "aprobación."))
+        return redirect(volver)
+    contenido = [(t.pk, t.alumno, t.titulo, t.titulacion, t.ects, t.tutor_id, t.cotutor_id) for t in lote]
+    actual = dict(actor=actor.pk, curso=curso.pk, fase=curso.fase_id, accion=accion, ids=ids,
+                  huella=sha256(repr(contenido).encode()).hexdigest())
+    if not firma:
+        return render(request, "personas/revisar_tft.html", {
+            "modo": "real", "accion": accion, "volver": volver, "lote": lote,
+            "firma": signing.dumps(actual, salt="lote-tft", compress=True),
+        })
+    if actual != revision:
+        messages.error(request, "La selección ha cambiado. Revisa de nuevo los trabajos.")
+        return redirect(volver)
+    seleccion.filter(pk__in=ids).update(**({"finalizado": True} if finalizar else {"aprobado": True}))
+    auditar(actor, actor, "estado_tft", curso=str(curso), estado=accion, trabajos=ids)
+    messages.success(request, f"{len(ids)} trabajos " + ("finalizados." if finalizar else "aprobados."))
+    return redirect(volver)
 
 
 def cambiar_estado(request, actor, curso, filas, volver, accion):
     datos = request.POST
-    if accion == "aprobar":
-        exigir_admin(actor)
-        seleccion = filas.filter(aprobado=False)
-        if "todos" not in datos:
-            seleccion = seleccion.filter(pk__in=[identificador(v) for v in datos.getlist("seleccion")])
-        ids = list(seleccion.values_list("pk", flat=True))
-        if not ids:
-            messages.warning(request, "Selecciona trabajos pendientes.")
-            return redirect(volver)
-        if datos.get("confirmar") != "1":
-            # Fijar la selección que verá quien confirme, incluso al aprobar todo el filtro.
-            return confirmar_estado(request, "Aprobar TFT", f"¿Aprobar {len(ids)} trabajos?", volver,
-                                    campos=("accion", "curso", "modo"),
-                                    adicionales=[("seleccion", pk) for pk in ids])
-        seleccion.update(aprobado=True)
+    if accion in {"aprobar", "finalizar"}:
+        return revisar_lote(request, actor, curso, filas, volver, accion)
     else:
         t = get_object_or_404(filas, pk=identificador(datos.get("id")))
-        if t.bloqueado and not actor.administra:
+        if t.finalizado or (t.bloqueado and not actor.administra):
             raise PermissionDenied
         if datos.get("confirmar") != "1":
             etiqueta = "no presentado" if accion == "ausente" else "presentado"
@@ -178,7 +215,7 @@ def trabajos(request):
     volver = reverse("trabajos", query=filtros)
     accion = request.POST.get("accion")
     form = None
-    if post and modo == "real" and accion in {"aprobar", "ausente", "presentado"}:
+    if post and modo == "real" and accion in {"aprobar", "finalizar", "ausente", "presentado"}:
         return cambiar_estado(request, actor, curso, filas, volver, accion)
     if post and accion == "importar" and modo == "upm":
         exigir_admin(actor)
@@ -196,7 +233,7 @@ def trabajos(request):
         if not actor.administra and modo != "real":
             raise PermissionDenied
         t = Trabajo(curso=curso, modalidad=modo) if editar == "nuevo" else get_object_or_404(filas, pk=identificador(editar))
-        if not actor.administra and (t.bloqueado or (t.pk and t.tutor_id != actor.pk)):
+        if t.finalizado or (not actor.administra and (t.bloqueado or (t.pk and t.tutor_id != actor.pk))):
             raise PermissionDenied
         form = TrabajoForm(request.POST if post else None, instance=t, actor=actor, planes=planes, profesores=profesores)
         if form.is_valid():
@@ -228,9 +265,11 @@ def trabajos(request):
             resumen.sort(key=lambda fila: ects_efectivos(fila[1]), reverse=orden == "-ects")
     for fila in filas:
         fila.plan = planes.get(fila.titulacion, "—")
-        fila.modificable = actor.administra or (modo == "real" and fila.tutor_id == actor.pk and not fila.bloqueado)
+        fila.modificable = not fila.finalizado and (
+            actor.administra or (modo == "real" and fila.tutor_id == actor.pk and not fila.bloqueado)
+        )
     return render(request, "personas/trabajos.html", {
         "modo": modo, "filas": filas, "form": form, "volver": volver, "resumen": resumen,
-        "orden": orden, "criterios_orden": criterios,
+        "estados": [(k, v[0]) for k, v in ESTADOS.items()], "orden": orden, "criterios_orden": criterios,
         "planes": planes, "anterior": curso.inicio - 1,
     })

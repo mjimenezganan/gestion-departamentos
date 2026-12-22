@@ -1,0 +1,116 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Panel de gestión{% endblock %}
+{% block titulo_herramienta %}<h1>Panel de gestión</h1>{% endblock %}
+{% block contenido %}
+<div class="panel listado">
+<form class="filtros filtros-catalogo" method="get" data-filtros="balance-docente">
+  <label>Profesorado<input type="search" name="q" value="{{ request.GET.q }}" placeholder="Nombre o apellidos"></label>
+  {% for filtro in filtros_adscripcion %}
+    <label>{{ filtro.etiqueta }}<select name="{{ filtro.campo }}">
+      <option value="">{% if filtro.campo == 'grupo' %}Todos{% else %}Todas{% endif %}</option>
+      {% for codigo,nombre in filtro.opciones.items %}
+        <option value="{{ codigo }}"{% if filtro.valor == codigo %} selected{% endif %}>{{ nombre }}</option>
+      {% endfor %}
+    </select></label>
+  {% endfor %}
+  <label>Horas<select name="unidad">
+    <option value="curso">Por curso</option>
+    <option value="semana"{% if semanal %} selected{% endif %}>Media semanal</option>
+  </select></label>
+  <label>Orden<select name="orden">
+    <option value="">Apellidos</option>
+    <option value="mas"{% if request.GET.orden == 'mas' %} selected{% endif %}>Mayor diferencia primero</option>
+    <option value="menos"{% if request.GET.orden == 'menos' %} selected{% endif %}>Menor diferencia primero</option>
+  </select></label>
+  <noscript><button class="boton">Aplicar filtros</button></noscript>
+</form>
+</div>
+<div id="balance-docente">
+<section class="panel listado historial">
+  <div class="titulo-seccion"><h2>Departamento · {{ cantidad }} docentes en activo · {{ unidad }}</h2></div>
+  {% if cantidad %}
+  <dl class="balance-cifras">
+    <div><dt>Capacidad máxima</dt><dd>{{ totales.maxima|floatformat:"-2" }}<span>Antes de reducciones</span></dd></div>
+    <div><dt>Reducciones</dt><dd>{{ totales.descuentos|floatformat:"-2" }}
+      <span>Tesis {{ totales.tesis|floatformat:"-2" }} · Cargos {{ totales.cargos|floatformat:"-2" }} · PIE {{ totales.pie|floatformat:"-2" }}</span></dd></div>
+    <div><dt>Capacidad disponible</dt><dd>{{ totales.disponible|floatformat:"-2" }}
+      <span>Ocupación {% if ocupacion != None %}{{ ocupacion|floatformat:1 }} %{% else %}sin calcular{% endif %}</span></dd></div>
+    <div><dt>Presenciales</dt><dd>{{ totales.presenciales|floatformat:"-2" }}<span>{{ totales.computadas|floatformat:"-2" }} computadas por centro y campus</span></dd></div>
+    <div><dt>TFG y TFM</dt><dd>{{ totales.tft|floatformat:"-2" }}<span>{% if general.considerar_tft %}{{ general.get_modalidad_tft_display }}{% else %}Cómputo desactivado{% endif %}</span></dd></div>
+    <div><dt>Carga total computada</dt><dd>{{ totales.total|floatformat:"-2" }}<span>Media por docente {{ media|floatformat:"-2" }}</span></dd></div>
+  </dl>
+  <div class="detalle-mead">
+    <strong>Referencia · {{ general.get_reparto_docente_display }}</strong> · <a href="{% url 'configurar_general' %}">Cambiar en Administración → General</a>
+    <p>El reparto proporcional aplica la ocupación a la capacidad disponible de cada docente. El reparto igualitario parte de {{ comun|floatformat:"-2" }} {{ unidad }} por persona, incluidos los descuentos, y resta los de cada docente.</p>
+    {% if ocupacion == None %}<p class="aviso">Sin capacidad disponible para calcular el reparto proporcional.</p>{% elif ocupacion > 100 %}<p class="aviso">La carga supera la capacidad disponible.</p>{% endif %}
+    {% if incidencias %}<p class="aviso">Hay avisos en {{ incidencias }} fichas. Revisa los contratos y las reducciones antes de utilizar el reparto.</p>{% endif %}
+  </div>
+  {% else %}<p class="detalle-mead">No hay profesorado interno activo en este curso.</p>{% endif %}
+  {% if otras %}<p class="detalle-mead">Fuera del reparto y de los totales del profesorado activo hay {{ otras|floatformat:"-2" }} {{ unidad }} presenciales de personal externo o inactivo.</p>{% endif %}
+</section>
+{% if cantidad %}
+<section class="panel listado historial">
+  <div class="titulo-seccion"><h2 tabindex="0" data-detalle-catalogo="Medias por docente activo del curso seleccionado. La ocupación divide la carga total entre la capacidad disponible del colectivo. La referencia se calcula para todo el Departamento.">Medias por docente · {{ unidad }}</h2></div>
+  <div class="tabla-scroll"><table class="balance-tabla">
+    <thead><tr>
+      <th>Ámbito</th><th>Docentes</th><th>Máximo</th><th>Reducciones</th><th>Disponible</th>
+      <th>Presenciales</th><th>Computadas</th><th>TFT</th><th>Carga</th><th>Referencia</th><th>Diferencia</th><th>Ocupación</th>
+    </tr></thead>
+    <tbody>{% for m in comparacion %}
+      <tr>
+        <td>{{ m.nombre }}</td><td>{{ m.cantidad }}</td>
+        {% if m.cantidad %}
+          <td>{{ m.maxima|floatformat:"-2" }}</td><td>{{ m.descuentos|floatformat:"-2" }}</td>
+          <td>{{ m.disponible|floatformat:"-2" }}</td><td>{{ m.presenciales|floatformat:"-2" }}</td>
+          <td>{{ m.computadas|floatformat:"-2" }}</td><td>{{ m.tft|floatformat:"-2" }}</td>
+          <td class="vigente">{{ m.total|floatformat:"-2" }}</td>
+          <td>{{ m.objetivo|floatformat:"-2"|default:"—" }}</td>
+          <td>{{ m.diferencia|floatformat:2|default:"—" }}</td>
+          <td>{% if m.ocupacion != None %}{{ m.ocupacion|floatformat:1 }}&nbsp;%{% else %}—{% endif %}</td>
+        {% else %}<td colspan="10">Sin profesorado activo.</td>{% endif %}
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel listado historial">
+  <div class="titulo-seccion"><h2 tabindex="0" data-detalle-catalogo="La diferencia compara la carga con la columna destacada. La búsqueda solo filtra las filas. El curso equivale a {{ semanas }} semanas.">Reparto por docente · {{ unidad }}</h2></div>
+  <div class="tabla-scroll"><table class="balance-tabla">
+    <thead><tr><th>Profesorado</th><th>Máximo</th><th>Reducciones</th><th>Disponible</th><th>Presenciales</th><th>Computadas</th><th>TFG y TFM</th><th>Carga</th>
+      <th>Proporcional{% if general.reparto_docente == 'proporcional' %} · Referencia{% endif %}</th>
+      <th>Igualitario{% if general.reparto_docente == 'igual' %} · Referencia{% endif %}</th><th>Diferencia</th></tr></thead>
+    <tbody>{% for f in filas %}
+      <tr>
+        <td><a href="{% url 'ficha_docente' f.persona.pk %}">{{ f.persona.get_full_name }}</a>
+          {% for aviso in f.avisos %}<small>{{ aviso }}</small>{% endfor %}</td>
+        <td>{{ f.maxima|floatformat:"-2" }}</td>
+        <td><span tabindex="0" data-detalle-catalogo="Tesis {{ f.tesis|floatformat:'-2' }} · Cargos {{ f.cargos|floatformat:'-2' }} · PIE {{ f.pie|floatformat:'-2' }}">{{ f.descuentos|floatformat:"-2" }}</span></td>
+        <td>{{ f.disponible|floatformat:"-2" }}</td><td>{{ f.presenciales|floatformat:"-2" }}</td>
+        <td>{{ f.computadas|floatformat:"-2" }}</td><td>{{ f.tft|floatformat:"-2" }}</td>
+        <td><strong>{{ f.total|floatformat:"-2" }}</strong></td>
+        <td{% if general.reparto_docente == 'proporcional' %} class="vigente"{% endif %}>{% if f.proporcional != None %}{{ f.proporcional|floatformat:"-2" }}{% else %}—{% endif %}</td>
+        <td{% if general.reparto_docente == 'igual' %} class="vigente"{% endif %}>{{ f.igual|floatformat:"-2" }}</td>
+        <td>{% if f.diferencia != None %}{% if f.diferencia > 0 %}+{% endif %}{{ f.diferencia|floatformat:2 }}{% else %}—{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="11">Sin coincidencias.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel listado historial">
+  <div class="titulo-seccion"><h2 tabindex="0" data-detalle-catalogo="Cada porcentaje se calcula sobre la capacidad anual del docente tras las reducciones. El total puede superar el 100 %. Una raya indica que no hay capacidad disponible.">Cobertura de la capacidad docente</h2></div>
+  <div class="tabla-scroll"><table class="balance-tabla">
+    <thead><tr>
+      <th scope="col">Profesorado</th><th scope="col">S1</th><th scope="col">S2</th>
+      <th scope="col">Anuales e indeterminadas</th><th scope="col">TFT</th><th scope="col">Total</th>
+    </tr></thead>
+    <tbody>{% for f in filas %}
+      <tr>
+        <td><a href="{% url 'ficha_docente' f.persona.pk %}">{{ f.persona.get_full_name }}</a></td>
+        {% for porcentaje in f.cobertura %}
+          <td{% if forloop.last %} class="vigente"{% endif %}>{{ porcentaje|floatformat:2 }}&nbsp;%</td>
+        {% empty %}<td colspan="5" aria-label="Sin capacidad disponible">—</td>{% endfor %}
+      </tr>
+    {% empty %}<tr><td colspan="6">Sin coincidencias.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+</div>
+{% endblock %}

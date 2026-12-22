@@ -90,7 +90,7 @@ def trabajos(m, curso, grado, master, direccion, secretaria, coordinacion):
         m.Trabajo.objects.create(
             curso=curso, modalidad="real", alumno=f"Estudiante {curso.pk}-{numero}", titulo=titulo,
             titulacion=plan.codigo, ects=12 if plan == grado else 24, tutor=tutor, cotutor=cotutor,
-            aprobado=aprobado, no_presentado=ausente, bloqueado=ausente,
+            aprobado=aprobado, finalizado=numero in (1, 5), no_presentado=ausente, bloqueado=ausente,
         )
     m.Trabajo.objects.create(curso=curso, modalidad="upm", alumno=f"Estudiante Apolo {curso.pk - 1}",
                              titulo="Análisis de trazas", titulacion=grado.codigo, ects=12,

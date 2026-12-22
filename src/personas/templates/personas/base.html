@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'personas/favicon.png' %}">
   <link rel="icon" type="image/svg+xml" sizes="any" href="{% static 'logo/departamento-simbolo.svg' %}">
   {% endif %}
-  <link rel="stylesheet" href="{% static 'personas/estilo.css' %}?v=20261222-4">
+  <link rel="stylesheet" href="{% static 'personas/estilo.css' %}?v=20261222-6">
   {% block estilos %}{% endblock %}
   <script defer src="{% static 'personas/cursos.js' %}"></script>
   <script defer src="{% static 'personas/listados.js' %}?v=20261222-1"></script>
@@ -55,6 +55,7 @@
                 {% if mostrar_autorizaciones %}<a href="{% url 'colaboraciones' %}">Colaboraciones y Venias</a>{% endif %}
                 {% if mostrar_tft %}<a href="{% url 'trabajos' %}">TFTs y tesis</a>{% endif %}
                 {% if mostrar_carga_docente %}<a href="{% url 'agrupaciones_docentes' %}">Carga docente</a>{% endif %}
+                {% if user.administra and curso_actual %}<a href="{% url 'panel_docente' %}">Panel de gestión</a>{% endif %}
               </div></details>{% endif %}
               {% if user.administra %}<a class="menu-directo"{% if seccion == "administracion" %} aria-current="true"{% endif %} href="{% url 'administracion' %}">Administración</a>{% endif %}
               {% if user.ocupa_cargo_directivo %}

@@ -1,5 +1,23 @@
 # Historial de cambios
 
+## 0.3.0 — 22 de diciembre de 2026
+
+### Panel de gestión docente
+
+- En **Docencia → Panel de gestión**, Administración puede consultar las horas anuales o semanales, la capacidad máxima y disponible, las reducciones por cargos, tesis y PIE, la docencia presencial y computada y la carga por TFG y TFM.
+- El panel compara el reparto proporcional a la capacidad disponible con la media común menos las reducciones individuales. En **Administración → General** se elige la referencia para calcular las diferencias. Por defecto se usa el reparto proporcional.
+- Los filtros de unidad docente y grupo permiten comparar las medias de cada colectivo con el Departamento y consultar al profesorado que pertenece a ambos. La cobertura individual se desglosa en S1, S2, asignaturas anuales e indeterminadas, TFT y total. Consulta las [fórmulas y ejemplos](https://github.com/mjimenezganan/gestion-departamentos/blob/v0.3.0/doc/capacidad-docente.md#panel-de-gestión).
+
+### TFG y TFM del curso actual
+
+- Administración puede aprobar los trabajos y confirmar después su finalización por lotes. La carga se reconoce desde la aprobación y se excluyen los no presentados. La finalización cierra la edición sin duplicar la carga.
+
+### Actualización desde 0.2.2
+
+1. Guarda una copia de la base de datos. Descarga el [asistente de actualización](https://github.com/mjimenezganan/gestion-departamentos/blob/v0.3.0/src/operacion/instalar-servidor.sh), elige **Actualizar a una release** e indica **0.3.0**.
+2. El asistente aplica las migraciones `0043_finalizacion_tft` y `0044_reparto_docente`. Los trabajos aprobados conservan su aprobación y quedan pendientes de confirmar su finalización.
+3. Las nuevas copias usan el formato **28**. Se mantiene la lectura de formatos anteriores. La [copia ficticia y su generador](https://github.com/mjimenezganan/gestion-departamentos/tree/v0.3.0/examples) incluyen los nuevos estados. Restaura el ejemplo solo en una instancia de pruebas actualizada.
+
 ## 0.2.2 — 22 de diciembre de 2026
 
 ### Profesorado y capacidad docente

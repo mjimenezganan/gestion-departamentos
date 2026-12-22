@@ -1,6 +1,6 @@
 # Datos ficticios de aceptación
 
-La [copia completa de prueba](backup-prueba-completo.zip) incluye Personal, Administración y tres cursos. Todos los datos son ficticios. El formato 27 requiere una instalación con la migración `0042_unidades_y_grupos` aplicada.
+La [copia completa de prueba](backup-prueba-completo.zip) incluye Personal, Administración y tres cursos. Todos los datos son ficticios. El formato 28 requiere una instalación con la migración `0044_reparto_docente` aplicada.
 
 **Restaurar una copia de Todo sustituye los cursos del destino.** Utiliza una instancia de pruebas con correo en modo captura. Puedes subir el ZIP en **Administración → Backup** o cargarlo en una base recién migrada. El [manual](../doc/primera-version.md#ensayo-con-la-copia-ficticia) explica ambos procedimientos y las cuentas de prueba. El ZIP no contiene contraseñas.
 
@@ -18,11 +18,11 @@ La copia activa **Datos reales del curso actual**. Al cambiar de curso se muestr
 
 | Trabajo | Estado | ECTS computados para Docente de Pruebas |
 | --- | --- | ---: |
-| Monitor de redes | Aprobado | 12 |
+| Monitor de redes | Finalizado | 12 |
 | Intérprete de expresiones | Aprobado, codirigido con Dirección | 6 |
 | Pruebas de aplicaciones web | Pendiente de aprobación | 0 |
 | Mapa de servicios | No presentado, a cargo de Secretaría | 0 |
-| Planificación de sistemas distribuidos | TFM aprobado, codirigido con Secretaría | 12 |
+| Planificación de sistemas distribuidos | TFM finalizado, codirigido con Secretaría | 12 |
 
 En **Mi ficha** de `docente.pruebas@upm.es` puedes comprobar los **30 ECTS y 1,25 h semanales**. Administración puede revisar dos tutorías doctorales que empiezan en septiembre y diciembre. Si cambias la fuente de TFT en **Administración → General**, aparecen dos registros de Apolo del curso anterior, uno de ellos pendiente de asociar.
 

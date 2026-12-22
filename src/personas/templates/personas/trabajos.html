@@ -35,7 +35,7 @@
     {% endif %}
   {% elif modo == 'real' %}
     <div class="titulo-seccion">
-      <h2 tabindex="0" data-detalle-catalogo="Solo cuentan los aprobados y presentados. Una modificación docente requiere nueva aprobación.">TFG y TFM dirigidos en el curso</h2>
+      <h2 tabindex="0" data-detalle-catalogo="Los aprobados computan salvo si se marcan como no presentados. Administración confirma su finalización. Una modificación docente requiere nueva aprobación.">TFG y TFM dirigidos en el curso</h2>
     </div>
   {% else %}
     <div class="titulo-seccion">
@@ -51,6 +51,11 @@
     {% if modo != 'tesis' %}
       <label>Titulación<select name="plan"><option value="">Todas</option>
         {% for codigo,nombre in planes.items %}<option value="{{ codigo }}"{% if request.GET.plan == codigo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+      </select></label>
+    {% endif %}
+    {% if modo == 'real' %}
+      <label>Estado<select name="estado"><option value="">Todos</option>
+        {% for codigo,nombre in estados %}<option value="{{ codigo }}"{% if request.GET.estado == codigo %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
       </select></label>
     {% endif %}
     {% if user.administra and modo == 'upm' %}
@@ -78,10 +83,10 @@
   </section>
   {% endif %}
   {% if modo == 'real' and user.administra %}
-    <form method="post" id="aprobar" class="acciones-en-linea detalle-mead">{% include 'personas/curso_tft.html' %}
-      <input type="hidden" name="accion" value="aprobar">
-      <button class="boton">Aprobar selección</button>
-      <button class="boton secundario" name="todos" value="1">Aprobar todos los pendientes del filtro</button>
+    <form method="post" id="aprobar" class="acciones-en-linea acciones-listado">{% include 'personas/curso_tft.html' %}
+      <button class="boton" name="accion" value="aprobar">Aprobar selección</button>
+      <button class="boton secundario" name="accion" value="finalizar">Confirmar finalización</button>
+      <label><input type="checkbox" name="todos" value="1"> Aplicar a todos los pendientes de esa fase del filtro</label>
     </form>
   {% endif %}
   <div class="tabla-scroll"><table>
@@ -95,7 +100,7 @@
     <tbody>{% for t in filas %}
       <tr>
         {% if modo == 'real' and user.administra %}
-          <td>{% if not t.aprobado %}<input type="checkbox" name="seleccion" form="aprobar" value="{{ t.pk }}" aria-label="Aprobar {{ t.alumno }}">{% endif %}</td>
+          <td>{% if not t.finalizado and not t.no_presentado %}<input type="checkbox" name="seleccion" form="aprobar" value="{{ t.pk }}" aria-label="Seleccionar {{ t.alumno }}">{% endif %}</td>
         {% endif %}
         <td class="alumno-tft"><strong>{{ t.alumno }}</strong><small>{{ t.titulo }}</small></td>
         <td>{% if t.director %}<small class="nombre-apolo">{{ t.director }}</small>{% endif %}{{ t.tutor.get_full_name|default:"Sin asociar" }}</td>
@@ -105,11 +110,11 @@
           <td>{{ t.plan }}</td><td>{{ t.ects|cifra_mead }}</td><td>{{ t.parte|cifra_mead }}</td>
         {% endif %}
         {% if modo == 'real' %}
-          <td>{{ t.aprobado|yesno:"Aprobado,Pendiente" }}{% if t.no_presentado %} · No presentado{% endif %}{% if t.bloqueado %} · Bloqueado{% endif %}</td>
+          <td>{% if t.no_presentado %}No presentado{% elif t.finalizado %}Finalizado{% elif t.aprobado %}Aprobado · Pendiente de finalización{% else %}Pendiente de aprobación{% endif %}{% if t.bloqueado %} · Bloqueado{% endif %}</td>
         {% endif %}
         <td>
           {% if t.modificable %}<a class="boton boton-icono" data-enlace-listado href="{% querystring editar=t.pk %}#edicion" title="Editar" aria-label="Editar trabajo de {{ t.alumno }}">{% include 'personas/icono_accion.html' with icono='editar' only %}</a>{% endif %}
-          {% if modo == 'real' %}
+          {% if modo == 'real' and not t.finalizado %}
             {% if not t.bloqueado or user.administra %}
               <form method="post">{% include 'personas/curso_tft.html' %}<input type="hidden" name="id" value="{{ t.pk }}">
                 {% if t.no_presentado %}<button class="boton secundario" name="accion" value="presentado">Marcar presentado</button>
@@ -130,12 +135,12 @@
     <h2 tabindex="0" data-detalle-catalogo="El resumen incluye todas las titulaciones. La codirección pondera los créditos al 50 %. Los ECTS efectivos incorporan los coeficientes por tramos.">Resumen anual por profesor</h2>
   </div>
   {% if user.administra %}
-    <form method="get" action="#resumen" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-resumen" data-conservar="profesor plan pendientes q editar">
+    <form method="get" action="#resumen" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-resumen" data-conservar="profesor plan pendientes estado q editar">
       <label>Profesorado<input type="search" name="profesor_resumen" value="{{ request.GET.profesor_resumen }}" placeholder="Nombre o apellidos"></label>
       {% include 'personas/orden.html' with un_criterio=True %}
       <noscript>
         {% for clave,valor in request.GET.items %}
-          {% if clave == 'profesor' or clave == 'plan' or clave == 'pendientes' or clave == 'q' %}
+          {% if clave == 'profesor' or clave == 'plan' or clave == 'pendientes' or clave == 'estado' or clave == 'q' %}
             <input type="hidden" name="{{ clave }}" value="{{ valor }}">
           {% endif %}
         {% endfor %}

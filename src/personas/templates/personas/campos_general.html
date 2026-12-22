@@ -1,6 +1,6 @@
 {{ form.non_field_errors }}
 {% for campo in form %}
-  {% if campo.field.widget.input_type != 'checkbox' and campo.name != 'modalidad_tft' %}
+  {% if campo.field.widget.input_type != 'checkbox' and campo.name != 'modalidad_tft' and campo.name != 'reparto_docente' %}
     {% include 'personas/campo.html' %}
   {% endif %}
 {% endfor %}
@@ -21,4 +21,6 @@
   {% include 'personas/campo.html' with campo=form.considerar_tesis %}
   {% include 'personas/campo.html' with campo=form.considerar_coordinacion_pie %}
   {% include 'personas/campo.html' with campo=form.considerar_participacion_pie %}
+  {% include 'personas/campo.html' with campo=form.reparto_docente %}
+  <p class="ayuda">El reparto proporcional usa el máximo de cada profesor menos sus reducciones. La media común divide la suma de carga y reducciones entre el profesorado activo y resta las reducciones de cada persona.</p>
 </fieldset>

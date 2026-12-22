@@ -45,6 +45,10 @@ En **Administración → General**, marca **Considerar carga por TFTs**. En **C�
 - **UPM**. Usa el TSV de Estimación de Actividad Docente del curso actual en Apolo. Para 2026/27 recoge trabajos leídos en 2025/26. En **Docencia → TFTs y tesis** abre **Importar de Apolo** y pega la tabla con cabecera o selecciona el archivo UTF-8. Las filas iguales del mismo alumno y título se consolidan. La importación se cancela si hay datos contradictorios. Se asocian nombres completos únicos sin distinguir orden, acentos o mayúsculas. Usa **Sin asociar** para revisar los demás y **Editar** para corregir las asociaciones. El nombre original se mantiene visible. Con **Añadir** puedes registrar trabajos manualmente.
 - **Datos reales**. El profesorado habilitado solicita sus trabajos con alumno, titulación y ECTS. Para codirecciones se registra una sola entrada con ambos docentes. Administración puede aprobar una selección o todos los pendientes del filtro. Las ediciones del tutor vuelven a dejar el trabajo pendiente. Marcar **No presentado** excluye el trabajo del cálculo. Cuando Administración lo marca, solo Administración puede desbloquearlo.
 
+Para tramitar los trabajos reales, filtra por **Pendiente de aprobación**, selecciona las filas y pulsa **Aprobar selección**. Revisa la lista y confirma. Los trabajos ya cuentan en la carga. Al terminar el curso o cuando corresponda, filtra por **Pendiente de finalización**, selecciona los trabajos terminados y pulsa **Confirmar finalización**. La segunda confirmación cierra la edición y mantiene las horas sin duplicarlas. Los no presentados quedan fuera de ambas operaciones.
+
+En cualquiera de los pasos puedes aplicar la acción a todos los pendientes de esa fase que cumplan el filtro. La lista se fija al revisarla. Si cambian los datos, o pasan más de 30 minutos, vuelve a revisarla. Las aprobaciones anteriores se conservan sin presuponer la finalización.
+
 En **Administración → Fases**, el acceso del profesorado parte desactivado. Al habilitarlo, cada docente consulta sus TFT y su resumen. Administración siempre puede gestionar los trabajos y las tesis. La ficha propia muestra el cálculo incluso con la herramienta cerrada.
 
 ## Comprobar el resultado
@@ -77,3 +81,24 @@ Los TFT se añaden a la docencia registrada. Por ejemplo, con un máximo de 8 h/
 El reparto de TFT se calcula aparte. Una codirección asigna la mitad de los ECTS a cada docente aunque falte asociar a uno. Para 66 ECTS ponderados se reconocen 60 + 6 × 0,8 = 64,8. Al multiplicar por 0,5 y dividir por 12 resultan **2,7 h/semana**. El exceso sobre 84 lleva factor 0,5 hasta 120 y el exceso sobre 120 lleva factor 0,1. El resumen mantiene todas las titulaciones del curso al filtrar la tabla. Escribe el nombre o los apellidos en el filtro de cada tabla. La búsqueda se aplica tras un segundo sin escribir e ignora las tildes. El orden por apellidos o ECTS efectivos se aplica al seleccionarlo. Para consultar la ayuda, pasa el puntero sobre el título del resumen o enfócalo con el teclado. Los ECTS ponderados incluyen el reparto por codirección y los efectivos incorporan además los tramos del MEAD.
 
 El factor de inglés del apartado 2.12 del modelo de 2020 queda pendiente. Para aplicarlo hay que comprobar que la impartición en inglés figura en la memoria del título y en la guía de aprendizaje. Se excluyen las asignaturas de enseñanza del idioma.
+
+## Panel de gestión
+
+En **Docencia → Panel de gestión**, Administración consulta el curso seleccionado en horas anuales o en media semanal de 30 semanas. Se incluye al profesorado interno activo del curso, incluso con cero horas. En el último curso también se exige que la cuenta esté activa. Los cursos anteriores conservan la situación registrada entonces. Las horas presenciales de externos e inactivos se indican aparte.
+
+La capacidad máxima suma los máximos prorrateados de las fichas. Para la disponible se restan a cada docente las reducciones aplicables por tesis, cargos y PIE. Si el resultado es negativo, su peso es cero y aparece un aviso. Las horas presenciales computadas incorporan los coeficientes por centro y campus. La carga total suma esas horas computadas y las horas reconocidas por TFG y TFM.
+
+Los filtros **Unidad docente** y **Grupo** usan las adscripciones actuales de las fichas del personal activo en el curso seleccionado. Puedes elegir **Sin asignar**. Las tablas de reparto y cobertura muestran a quienes cumplen ambos filtros. Pasa el puntero por el título o enfócalo con el teclado para consultar su ayuda.
+
+**Medias por docente** compara el Departamento con cada colectivo seleccionado. Al combinar filtros, añade una fila para quienes pertenecen a ambos. Las medias incluyen al profesorado sin carga. La ocupación se calcula dividiendo la carga del colectivo por su capacidad disponible. La búsqueda por nombre solo afecta a los listados individuales. Los filtros conservan los totales y el reparto de referencia del Departamento.
+
+Elige en **Administración → General → Reparto de referencia del panel de gestión** qué columna se destaca en todos los cursos. El panel calcula las dos sin alterar las asignaciones.
+
+- **Proporcional** (inicial). Divide la carga total entre la capacidad disponible total y multiplica esa proporción por la capacidad disponible individual. Si falta capacidad en todo el Departamento, la referencia queda sin calcular.
+- **Igualitario**. Suma la carga y todas las reducciones, divide por el número de docentes y resta las reducciones de cada uno. Es una referencia aritmética que puede superar el máximo individual o dar valores negativos.
+
+Por ejemplo, dos profesores con máximos de 120 y 240 horas, con 60 horas de reducción para el segundo, disponen de 120 y 180 horas. Una carga de 150 horas ocupa el 50 % de la capacidad disponible. El reparto proporcional asigna como referencia 60 y 90 horas. El igualitario parte de 105 horas por docente y deja 105 y 45 tras los descuentos.
+
+Una diferencia positiva indica carga por encima de la referencia elegida. Puedes ordenar por diferencia y buscar por nombre sin cambiar los totales ni el reparto. Para ver las reducciones por concepto, enfoca la cifra o pasa el puntero por encima. El nombre abre la ficha.
+
+La tabla **Cobertura de la capacidad docente** divide las horas computadas de S1, S2, asignaturas anuales e indeterminadas y TFT entre la capacidad anual disponible de cada persona. Con 180 horas disponibles y 45, 36, 54 y 15 horas respectivamente, la cobertura es del 25 %, 20 %, 30 % y 8,33 %. El total se calcula antes de redondear y alcanza el 83,33 %. Puede superar el 100 %. Si la capacidad es cero aparece una raya. Los porcentajes se mantienen al pasar a la vista semanal o cambiar el reparto de referencia.

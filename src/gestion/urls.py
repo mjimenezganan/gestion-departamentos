@@ -6,9 +6,10 @@ from personas import (academico, api_publica, aulas_clase, autorizaciones_docent
                       cotejo_apolo, exportacion_docencia, exportacion_tribunales, fases, importacion_carga, importacion_catalogo, incidencias, lotes_autorizaciones, solicitudes_tribunal,
                       tutorias, views, vistas_copias)
 
-from personas import borrado_personal, capacidad, trabajos
+from personas import borrado_personal, capacidad, panel_docente, trabajos
 
 urlpatterns = [
+    path("panel-docente/", panel_docente.panel_docente, name="panel_docente"),
     path("tfts-y-tesis/", trabajos.trabajos, name="trabajos"),
     path("administracion/capacidad/", capacidad.capacidad, name="capacidad"),
     path("api/v1/", api_publica.indice, name="api_base"),

@@ -3639,7 +3639,7 @@ class AccesoYAdministracion(TestCase):
         for fila in admin["cargos"]:
             del fila["reduccion"], fila["limite"]
         for fila in admin["general"]:
-            del fila["modalidad_tft"], fila["considerar_tft"], fila["considerar_tesis"]
+            del fila["reparto_docente"], fila["modalidad_tft"], fila["considerar_tft"], fila["considerar_tesis"]
             del fila["considerar_coordinacion_pie"], fila["considerar_participacion_pie"]
         for fila in admin["fases"]:
             del fila["ver_tft"]
@@ -3786,12 +3786,18 @@ class CargaInicial(TestCase):
         self.assertContains(apolo, "Diseño de interfaces")
         self.assertNotContains(apolo, "Análisis de trazas")
         ConfiguracionGeneral.objects.update(modalidad_tft="real")
+        panel = self.client.get(reverse("panel_docente")).context
+        self.assertGreater(panel["totales"]["tesis"], 0)
+        self.assertGreater(panel["totales"]["pie"], 0)
+        fila = next(f for f in panel["filas"] if f["persona"] == docente)
         self.client.force_login(docente)
         sesion = self.client.session
         sesion["curso"] = 2026
         sesion.save()
         self.assertContains(self.client.get(reverse("trabajos")), "Pruebas de aplicaciones web")
         datos = self.client.get(reverse("mi_ficha")).context["dedicacion"]
+        self.assertEqual(fila["total"], datos["carga"]["total"])
+        self.assertEqual(fila["disponible"], datos["anual"])
         self.assertEqual(datos["carga"]["ects"], 30)
         self.assertEqual(datos["carga"]["tft"], 1.25)
         self.assertEqual(datos["carga"]["bloques"][1]["total"], 27)
