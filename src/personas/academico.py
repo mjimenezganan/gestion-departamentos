@@ -54,7 +54,7 @@ class BorrarCursoForm(forms.Form):
         return self.cleaned_data["confirmacion"]
 
 
-class CopiarTribunalesForm(forms.Form):
+class ImportarDesignacionesForm(forms.Form):
     origen = forms.ModelChoiceField(label="Curso de origen", queryset=Curso.objects.none())
     destino = forms.IntegerField(widget=forms.HiddenInput)
     confirmar = forms.BooleanField(label="Confirmo la sustitución de las designaciones del curso de destino")
@@ -139,6 +139,78 @@ def docentes_elegibles(curso, conservar=()):
     return DocenteCurso.objects.filter(curso=curso).filter(disponibles | Q(pk__in=conservar)).select_related("persona")
 
 
+def profesores_responsables(curso):
+    return docentes_elegibles(curso).filter(tipo=DocenteCurso.Tipo.INTERNO, persona__isnull=False)
+
+
+def asignar_responsable(curso, actor, ficha, responsable):
+    anterior = ficha.coordinador_prevision_id
+    ficha.coordinador_prevision = responsable
+    ficha.save(update_fields=["coordinador_prevision"])
+    auditar(actor, actor, "coordinador_prevision", curso=str(curso), asignatura=ficha.pk,
+            anterior=anterior, nuevo=ficha.coordinador_prevision_id)
+
+
+def permite_importar_responsables(curso, actor):
+    return curso.fase.editar_tribunales and curso.fase.permite_copiar_tribunales(actor)
+
+
+def copiar_responsables(curso, origen, actor):
+    profesores = {d.persona_id: d for d in profesores_responsables(curso)}
+    fichas = asignaturas_activas(curso).filter(coordinada=False).select_related("titulacion")
+    destinos = {(f.titulacion.codigo, f.codigo): f for f in fichas if f.admite_prevision}
+    previas = asignaturas_activas(origen).filter(
+        coordinada=False, coordinador_prevision__curso=origen,
+        coordinador_prevision__tipo=DocenteCurso.Tipo.INTERNO,
+    ).select_related("titulacion", "coordinador_prevision")
+    total = omitidos = 0
+    for previa in previas:
+        ficha = destinos.get((previa.titulacion.codigo, previa.codigo))
+        profesor = profesores.get(previa.coordinador_prevision.persona_id)
+        if not previa.admite_prevision or not ficha or not profesor:
+            omitidos += 1
+            continue
+        if ficha.coordinador_prevision_id != profesor.pk:
+            asignar_responsable(curso, actor, ficha, profesor)
+        total += 1
+    return total, omitidos
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def importar_responsables(request):
+    if request.method == "POST":
+        bloquear_responsabilidades()
+        curso, actor = bloquear_curso(request), actor_vigente(request)
+    else:
+        curso, actor = exigir_curso_actual(request), request.user
+    if not permite_importar_responsables(curso, actor):
+        raise PermissionDenied
+    volver = url_con_filtros(request, "no_coordinadas")
+    form = ImportarDesignacionesForm(request.POST if request.method == "POST" else None, curso=curso)
+    form.fields["confirmar"].label = "Confirmo la sustitución de los profesores responsables de las asignaturas compatibles"
+    if form.is_valid():
+        origen = get_object_or_404(Curso.objects.select_for_update(), pk=form.cleaned_data["origen"].pk)
+        total, omitidos = copiar_responsables(curso, origen, actor)
+        if total:
+            auditar(actor, actor, "importar_responsables", curso=str(curso), origen=str(origen),
+                    total=total, omitidos=omitidos)
+            messages.success(request, f"Profesores responsables importados de {origen}. Asignaturas compatibles: {total}.")
+            if omitidos:
+                messages.warning(request, f"Designaciones omitidas por asignatura o profesor incompatible: {omitidos}.")
+            return redirect(volver)
+        form.add_error("origen", "No hay profesores responsables compatibles. Se conservan las designaciones actuales.")
+    return render(request, "personas/academico_form.html", {
+        "form": form, "titulo": "Importar profesores responsables de otro curso", "pestana_tribunales": "no_coordinadas",
+        "descripcion": f"Se revisarán todas las asignaturas de {curso}, sin aplicar los filtros del listado. "
+                       "Se sustituirá el profesor responsable si coinciden los códigos de titulación y asignatura, "
+                       "hay ECTS propios positivos y el profesor sigue disponible. El resto de designaciones se conserva.",
+        "boton": "Importar profesores responsables", "volver": volver,
+    })
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -154,8 +226,7 @@ def no_coordinadas(request):
     editable = actor.administra and curso.fase.editar_tribunales
     fichas = asignaturas_activas(curso).filter(coordinada=False).select_related(
         "titulacion", "coordinador_prevision__persona")
-    docentes = docentes_elegibles(curso).filter(tipo=DocenteCurso.Tipo.INTERNO, persona__isnull=False).order_by(
-        "persona__last_name", "persona__first_name")
+    docentes = profesores_responsables(curso).order_by("persona__last_name", "persona__first_name")
     if request.method == "POST":
         if not editable:
             raise PermissionDenied
@@ -165,23 +236,36 @@ def no_coordinadas(request):
         ficha = get_object_or_404(fichas, pk=clave)
         if nuevo and not ficha.admite_prevision:
             raise PermissionDenied
-        anterior = ficha.coordinador_prevision_id
-        ficha.coordinador_prevision = get_object_or_404(docentes, pk=nuevo) if nuevo else None
-        ficha.save(update_fields=["coordinador_prevision"])
-        auditar(actor, actor, "coordinador_prevision", curso=str(curso), asignatura=ficha.pk,
-                anterior=anterior, nuevo=ficha.coordinador_prevision_id)
-        messages.success(request, "Coordinación de la previsión actualizada.")
+        asignar_responsable(curso, actor, ficha, get_object_or_404(docentes, pk=nuevo) if nuevo else None)
+        messages.success(request, "Profesor responsable actualizado.")
         return redirect(request.get_full_path())
     plan = request.GET.get("titulacion", "")
+    departamento = request.GET.get("departamento", "")
+    horas = request.GET.get("horas", "")
     consulta = request.GET.get("q", "")
     terminos = texto_busqueda(consulta).split()
     if not actor.administra:
         fichas = fichas.filter(coordinador_prevision__persona=actor, coordinador_prevision__activo=True,
                                coordinador_prevision__curso=curso, responsabilidad__gt=0, ects__gt=0)
     planes = sorted({(f.titulacion.codigo, f.titulacion.nombre) for f in fichas})
-    filas = [f for f in fichas if (not plan or f.titulacion.codigo == plan)
-             and coincide_busqueda(f"{f} {f.coordinador_carga or ''}", terminos)]
+    codigos = sorted({codigo for f in fichas for codigo in f.responsables})
+    nombres = dict(DepartamentoCatalogo.objects.filter(pk__in=codigos).values_list("codigo", "nombre"))
+    filas = []
+    for ficha in fichas:
+        if plan and ficha.titulacion.codigo != plan:
+            continue
+        if departamento and departamento not in ficha.responsables:
+            continue
+        if horas in ("si", "no") and ficha.admite_prevision != (horas == "si"):
+            continue
+        if not coincide_busqueda(ficha.nombre, terminos):
+            continue
+        ficha.responsables_con_nombre = [(codigo, nombres.get(codigo)) for codigo in ficha.responsables]
+        filas.append(ficha)
     return render(request, "personas/no_coordinadas.html", {
+        "departamentos": [(codigo, nombres.get(codigo)) for codigo in codigos],
+        "departamento": departamento, "horas": horas,
+        "puede_importar": permite_importar_responsables(curso, actor),
         "pestana_tribunales": "no_coordinadas", "filas": filas, "docentes": docentes, "editable": editable,
         "planes": planes, "titulacion": plan, "q": consulta, "ver_carga": acceso_carga_docente(actor, curso),
     })
@@ -635,7 +719,7 @@ def importar_tribunales(request):
     if not curso.fase.permite_copiar_tribunales(request.user):
         raise PermissionDenied
     volver = url_con_filtros(request, "tribunales")
-    form = CopiarTribunalesForm(request.POST if request.method == "POST" else None, curso=curso)
+    form = ImportarDesignacionesForm(request.POST if request.method == "POST" else None, curso=curso)
     if form.is_valid():
         with transaction.atomic():
             bloquear_responsabilidades()

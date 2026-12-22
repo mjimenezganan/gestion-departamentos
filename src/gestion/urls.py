@@ -87,6 +87,7 @@ urlpatterns = [
     path("administracion/valores/<slug:tipo>/", academico.catalogo, name="catalogo"),
     path("administracion/valores/<slug:tipo>/<str:pk>/", academico.catalogo, name="editar_valor"),
     path("tribunales/", academico.tribunales, name="tribunales"),
+    path("tribunales/no-coordinadas/importar/", academico.importar_responsables, name="importar_responsables"),
     path("tribunales/no-coordinadas/", academico.no_coordinadas, name="no_coordinadas"),
     path("tribunales/excel/", exportacion_tribunales.exportar_tribunales, name="exportar_tribunales"),
     path("tribunales/nuevo/", academico.editar_tribunal, name="nuevo_tribunal"),

@@ -19,7 +19,7 @@ from django.utils import timezone
 from . import models as m
 
 
-VERSION = 25
+VERSION = 26
 REDUCCIONES_V23 = {"considerar_tft", "considerar_tesis", "considerar_coordinacion_pie", "considerar_participacion_pie"}
 UMBRALES_GRUPOS = {"max_grupos_grado": 5, "max_grupos_master": 1}
 PERMISOS_AUTORIZACIONES = {
@@ -468,6 +468,8 @@ def documentos_validados(manifiesto, esquema, zip_copia):
             raise ErrorCopia(f"El esquema de {ruta} no coincide con la versión de la copia.")
         for clave, modelo in modelos.items():
             esperados = set(campos(modelo)) if modelo else {"email", "ptgas_autorizado", "ptgas_gestiona_fases"}
+            if modelo is m.Categoria and manifiesto["version"] < 26:
+                esperados.remove("tutorias")
             if modelo is m.EscuelaUPM and manifiesto["version"] < 24:
                 esperados.remove("campus_id")
             if modelo is m.ConfiguracionGeneral and manifiesto["version"] < 23:

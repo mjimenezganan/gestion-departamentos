@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q, Sum
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -97,8 +97,6 @@ def guardar_solicitud(form, asignatura, solicitud, curso, actor):
         beneficiario = equivalentes[0] if equivalentes else DocenteCurso.objects.create(
             curso=curso, tipo=tipo, nombre=nombre,
         )
-    if solicitud.beneficiario_id != beneficiario.pk or solicitud.horas != horas:
-        solicitud.estado = SolicitudDocente.Estado.SOLICITADA
     solicitud.beneficiario = beneficiario
     solicitud.horas = horas
     solicitud.save()
@@ -170,58 +168,101 @@ def colaboraciones(request):
     return listado_colaboraciones(request, exigir_curso_actual(request), request.user)
 
 
+def permisos_solicitud(solicitud, actor, editables):
+    ficha = solicitud.asignatura
+    habilitada = (ficha.coordinada and not ficha.borrada and not ficha.titulacion.borrada
+                  and not ficha.titulacion.ignorada and bool(editables.intersection(ficha.periodos)))
+    pendiente = solicitud.estado == SolicitudDocente.Estado.SOLICITADA
+    modificar = habilitada and pendiente and (actor.administra or solicitud.autor_id == actor.pk)
+    borrar = modificar or (habilitada and actor.administra and solicitud.estado in (
+        SolicitudDocente.Estado.DEPARTAMENTO, SolicitudDocente.Estado.UPM,
+    ))
+    return modificar, borrar
+
+
+def tabla_solicitudes(request, solicitudes, aprobadas, editables, periodos, actor):
+    prefijo = "aprobadas_" if aprobadas else ""
+    filtros = {campo: request.GET.get(prefijo + campo, "").strip()
+               for campo in ("q", "titulacion", "interesado", "semestre")}
+    asignatura = texto_busqueda(filtros["q"]).split()
+    interesado = texto_busqueda(filtros["interesado"]).split()
+    if filtros["semestre"] not in ("1S", "2S"):
+        filtros["semestre"] = ""
+    semestre = filtros["semestre"]
+    if semestre:
+        periodos = {semestre, "A", "I"} if semestre in periodos else set()
+        if semestre not in editables:
+            editables = set()
+    planes = {}
+    filas = []
+    for solicitud in solicitudes:
+        ficha = solicitud.asignatura
+        plan = ficha.titulacion
+        planes[plan.codigo] = plan.nombre
+        if filtros["titulacion"] and filtros["titulacion"] != plan.codigo:
+            continue
+        if not periodos.intersection(ficha.periodos):
+            continue
+        if not coincide_busqueda(f"{ficha.codigo} {ficha.nombre}", asignatura):
+            continue
+        if not coincide_busqueda(str(solicitud.beneficiario), interesado):
+            continue
+        solicitud.modificable, solicitud.borrable = permisos_solicitud(solicitud, actor, editables)
+        filas.append(solicitud)
+    acciones = any(s.borrable for s in filas)
+    return {
+        **filtros, "filas": filas, "planes": sorted(planes.items()), "prefijo": prefijo,
+        "id": "aprobadas" if aprobadas else "pendientes", "aprobadas": aprobadas,
+        "titulo": "Solicitudes aprobadas" if aprobadas else "Solicitudes pendientes",
+        "acciones": acciones, "tramitar": acciones and actor.administra and not aprobadas,
+    }
+
+
+def solicitudes_vigentes(curso):
+    return SolicitudDocente.objects.filter(asignatura__titulacion__curso=curso, vigente=True).select_related(
+        "asignatura__titulacion", "beneficiario",
+    ).order_by("asignatura__nombre", "asignatura__titulacion__codigo", "beneficiario__nombre", "pk")
+
+
 def listado_colaboraciones(request, curso, actor, form=None, revision_lote=None, volver_alta=None):
-    periodos = curso.fase.periodos_autorizaciones(actor)
+    periodos = set(curso.fase.periodos_autorizaciones(actor))
     if not periodos:
         raise PermissionDenied
     editables = set(curso.fase.periodos_autorizaciones(actor, editar=True))
-    semestre = request.GET.get("semestre", "")
-    if semestre in {"1S", "2S"}:
-        # Las anuales o indeterminadas aparecen en cada semestre habilitado.
-        periodos = (semestre, "A", "I") if semestre in periodos else ()
-    else:
-        semestre = ""
-    consulta = request.GET.get("q", "")
-    terminos = texto_busqueda(consulta).split()
-    vigentes = SolicitudDocente.objects.filter(vigente=True).select_related("beneficiario").order_by("beneficiario__nombre", "pk")
-    asignaturas = Asignatura.objects.filter(titulacion__curso=curso).filter(
-        Exists(vigentes.filter(asignatura_id=OuterRef("pk"))),
-    ).select_related("titulacion").prefetch_related(Prefetch("solicitudes_docentes", queryset=vigentes, to_attr="solicitudes_visibles"))
-    filas = []
-    pendientes = []
-    for ficha in asignaturas:
-        if not set(ficha.periodos).intersection(periodos) or not coincide_busqueda(
-            f"{ficha} {ficha.titulacion.nombre} " + " ".join(str(s.beneficiario) for s in ficha.solicitudes_visibles), terminos,
-        ):
-            continue
-        ficha.nombres_solicitantes = "; ".join(str(solicitud.beneficiario) for solicitud in ficha.solicitudes_visibles)
-        por_resolver = [solicitud for solicitud in ficha.solicitudes_visibles if solicitud.estado in PENDIENTES]
-        ficha.pendientes_departamento = sum(solicitud.estado == SolicitudDocente.Estado.SOLICITADA for solicitud in por_resolver)
-        ficha.pendientes_upm = len(por_resolver) - ficha.pendientes_departamento
-        if actor.administra and (not semestre or semestre in editables) and editables.intersection(ficha.periodos) and not (
-            ficha.borrada or ficha.titulacion.borrada or ficha.titulacion.ignorada
-        ):
-            pendientes.extend(por_resolver)
-        filas.append(ficha)
+    vigentes = solicitudes_vigentes(curso)
+    pendientes, aprobadas = [], []
+    for solicitud in vigentes:
+        if periodos.intersection(solicitud.asignatura.periodos):
+            if solicitud.estado == SolicitudDocente.Estado.UPM:
+                aprobadas.append(solicitud)
+            elif solicitud.estado in PENDIENTES:
+                pendientes.append(solicitud)
+    tablas = [tabla_solicitudes(request, pendientes, False, editables, periodos, actor),
+              tabla_solicitudes(request, aprobadas, True, editables, periodos, actor)]
     if actor.administra and editables and form is None:
         form = formulario_alta(request, curso, actor, editables)
         if not form.fields["asignatura"].queryset.exists():
             form = None
     return render(request, "personas/autorizaciones_docentes.html", {
-        "filas": filas, "semestre": semestre, "q": consulta, "puede_anadir": bool(editables),
-        "pendientes": pendientes, "form": form, "revision_lote": revision_lote,
+        "tablas": tablas, "puede_anadir": bool(editables) and (not actor.administra or form is not None),
+        "form": form, "revision_lote": revision_lote,
         "abrir_alta": bool(form and (form.is_bound or request.GET.get("alta"))),
         "volver": volver_alta or reverse("colaboraciones", query={k: v for k, v in request.GET.items() if k != "alta"}),
         "titulo": "Colaboraciones docentes y Venias docendi",
     })
 
 
+def borrar_solicitud(solicitud, actor, curso):
+    auditar(actor, actor, "borrar_solicitud_docente", curso=str(curso), solicitud=solicitud.pk,
+            asignatura=solicitud.asignatura_id, estado=solicitud.estado, horas=str(solicitud.horas))
+    solicitud.delete()
+
+
 def tramitar_estado(solicitud, destino):
     estado = SolicitudDocente.Estado
     transiciones = {
         estado.SOLICITADA: {estado.DEPARTAMENTO, estado.DENEGADA},
-        estado.DEPARTAMENTO: {estado.UPM, estado.SOLICITADA, estado.DENEGADA},
-        estado.UPM: {estado.DEPARTAMENTO},
+        estado.DEPARTAMENTO: {estado.UPM, estado.DENEGADA},
     }
     if destino not in transiciones.get(solicitud.estado, ()):
         return False
@@ -261,37 +302,28 @@ def ficha_autorizaciones(request, curso, actor, pk, solicitud_pk):
     solicitudes = asignatura.solicitudes_docentes.filter(vigente=True).select_related("beneficiario", "autor").order_by("beneficiario__nombre")
     solicitud = (get_object_or_404(solicitudes, pk=solicitud_pk) if solicitud_pk else
                  SolicitudDocente(asignatura=asignatura, autor=actor))
-    es_autor = solicitud.autor_id == actor.pk
-    puede_modificar = puede_editar and (actor.administra or es_autor)
+    if solicitud.pk:
+        puede_modificar, puede_borrar = permisos_solicitud(solicitud, actor, set(editable))
+    else:
+        puede_modificar, puede_borrar = puede_editar, False
+        for fila in solicitudes:
+            fila.modificable, fila.borrable = permisos_solicitud(fila, actor, set(editable))
     ficha = url_con_filtros(request, "autorizaciones_asignatura", pk=pk)
     formulario = None
     if request.method == "POST":
-        if not puede_editar:
+        if not (puede_modificar or puede_borrar):
             if firma is not None:
-                avisar_edicion_interrumpida(request, "La fase o la coordinación de la asignatura han cambiado.")
+                avisar_edicion_interrumpida(request, "La fase, el estado de la solicitud o tus permisos han cambiado.")
                 return redirect(ficha)
             raise PermissionDenied
         accion = request.POST.get("accion")
-        if accion == "estado" and actor.administra and solicitud.pk:
-            anterior = solicitud.estado
-            retiradas = {SolicitudDocente.Estado.DEPARTAMENTO: SolicitudDocente.Estado.SOLICITADA,
-                         SolicitudDocente.Estado.UPM: SolicitudDocente.Estado.DEPARTAMENTO}
-            destino = request.POST.get("estado")
-            if destino == retiradas.get(anterior) and tramitar_estado(solicitud, destino):
-                auditar(actor, actor, "estado_solicitud_docente", curso=str(curso), solicitud=solicitud.pk,
-                        asignatura=pk, anterior=anterior, estado=solicitud.estado)
-                messages.success(request, "Estado actualizado.")
-            else:
-                messages.error(request, "El estado ha cambiado o la transición no está disponible.")
-            return redirect(ficha)
-        elif accion == "borrar" and puede_modificar and solicitud.pk:
+        if accion == "borrar" and puede_borrar:
             if request.POST.get("confirmar") != "1":
                 return confirmar_estado(request, "Borrar solicitud", f"¿Quieres borrar la solicitud de {solicitud.beneficiario}?",
                                         ficha, campos=("accion", "edicion"))
-            auditar(actor, actor, "borrar_solicitud_docente", curso=str(curso), solicitud=solicitud.pk, asignatura=pk)
-            solicitud.delete()
+            borrar_solicitud(solicitud, actor, curso)
             messages.success(request, "Solicitud borrada.")
-            return redirect(ficha)
+            return redirect(ficha if puede_editar else volver)
         elif accion == "guardar" and puede_modificar:
             formulario = SolicitudForm(request.POST)
             if formulario.is_valid() and guardar_solicitud(formulario, asignatura, solicitud, curso, actor):
@@ -308,7 +340,9 @@ def ficha_autorizaciones(request, curso, actor, pk, solicitud_pk):
         "solicitud": solicitud if solicitud.pk else None, "form": formulario, "numero_grupos": len(grupos_computables(asignatura)),
         "maximo": horas_maximas(asignatura),
         "titulo": "Colaboraciones docentes y Venias docendi", "volver": ficha if solicitud_pk else volver,
-        "puede_tramitar": actor.administra and puede_editar and solicitud.pk,
+        "puede_tramitar": actor.administra and puede_borrar and solicitud.estado in PENDIENTES,
+        "puede_borrar": puede_borrar,
+        "acciones": not solicitud_pk and any(f.borrable for f in solicitudes),
         "puede_anadir": bool(editable),
         "preseleccionar": puede_editar,
         "edicion": identificador_edicion(actor, curso, herramienta, pk),

@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from .dedicacion import dedicacion, horas_tft
-from .mead_catalogo import AYUDANTE_DOCTOR
+from .mead_catalogo import AYUDANTE_DOCTOR, maximos_iniciales
 from .models import Cargo, Categoria, ConfiguracionGeneral, Curso, Nombramiento, PeriodoCategoria, Persona, Trabajo
 
 
@@ -44,6 +44,16 @@ class PruebasMEAD(TestCase):
         for i in range(6):
             Trabajo.objects.create(curso=self.curso, tutor=self.docente, modalidad="tesis", alumno=str(i))
         self.assertEqual(self.ficha()["gestion"], Decimal("0.5"))
+
+    def test_tutorias_predoctorales(self):
+        for nombre in ("L.D. PREDOCT. INI. CARRERA DOC", "PREDOCTORAL DE INICIO A LA CARRERA DOCENTE"):
+            with self.subTest(nombre=nombre):
+                figura = Categoria(nombre=nombre, maximo=maximos_iniciales(nombre)[0])
+                self.assertEqual(figura.horas_tutorias, 4)
+                figura.tutorias = 5
+                self.assertEqual(figura.horas_tutorias, 5)
+                self.assertEqual(figura.maximo, 2)
+        self.assertEqual(Categoria(nombre=AYUDANTE_DOCTOR + " (LOSU)").horas_tutorias, 6)
 
     def test_configurar(self):
         url = reverse("capacidad")
@@ -119,6 +129,17 @@ class PruebasMEAD(TestCase):
         self.entrar(self.docente)
         self.assertEqual(self.client.post(url, {**cambios, "accion": "presentado"}).status_code, 403)
         self.assertEqual(self.client.post(url + f"?editar={t.pk}", datos).status_code, 403)
+
+    def test_titulos_y_ayuda_de_trabajos(self):
+        ConfiguracionGeneral.objects.update_or_create(pk=1, defaults={"modalidad_tft": "real"})
+        url = self.entrar(self.admin)
+        trabajos = self.client.get(url)
+        self.assertContains(trabajos, "<h1>TFTs y tesis</h1>")
+        self.assertContains(trabajos, 'data-detalle-catalogo="Solo cuentan los aprobados y presentados.')
+        self.assertNotContains(trabajos, '<p class="detalle-mead">Solo cuentan')
+        tesis = self.client.get(url + "?tesis=1")
+        self.assertContains(tesis, ">Tutorías de tesis</h2>")
+        self.assertNotContains(tesis, "tesis por doctorando</h2>")
 
     def test_tutela_manual(self):
         url = self.entrar(self.admin) + "?tesis=1"

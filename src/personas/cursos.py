@@ -86,6 +86,7 @@ def volver_a_herramienta(request, curso, actor):
         "historial_tribunal": ("tribunales", ()),
         "nuevo_tribunal": ("tribunales", ()),
         "copiar_tribunales": ("tribunales", ()),
+        "importar_responsables": ("no_coordinadas", ()),
         "editar_docente_adicional": ("docentes_adicionales", ("grupo",)),
         "editar_colaboracion": ("colaboraciones", ()),
         "nueva_colaboracion": ("colaboraciones", ()),

@@ -235,6 +235,8 @@ def comunes(filas, *, es_fusion=False):
     if len(filas) < 2 or len({periodo_compatible(fila.periodo, es_fusion) for fila in filas}) != 1:
         raise ValidationError("Selecciona al menos dos grupos de periodos compatibles.")
     if len({fila.coordinador.pk for fila in filas}) != 1:
+        if any(not m.asignatura.coordinada for fila in filas for m in fila.matriculas):
+            raise ValidationError("Las asignaturas deben estar a cargo de la misma persona.")
         raise ValidationError("Las asignaturas deben tener la misma persona coordinadora.")
 
 

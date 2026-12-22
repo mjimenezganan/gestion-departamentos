@@ -16,6 +16,19 @@ class Area(models.Model):
 
 
 class Categoria(models.Model):
+    tutorias = models.PositiveSmallIntegerField("Tutorías semanales", null=True, blank=True)
+
+    @property
+    def horas_tutorias(self):
+        if self.tutorias is not None:
+            return self.tutorias
+        nombre = " ".join(self.nombre.upper().split()).rstrip(".")
+        if nombre.startswith("L.D. PREDOCT") or nombre in {
+            "L.D. AYUDANTE", "AYUDANTE", "PREDOCTORAL", "PREDOCTORAL DE INICIO A LA CARRERA DOCENTE",
+        }:
+            return 4
+        return 6
+
     maximo = models.DecimalField("Máximo semanal", max_digits=5, decimal_places=2, default=8,
                                  validators=[MinValueValidator(0)])
     tras_dos = models.DecimalField("Desde el tercer año", max_digits=5, decimal_places=2, blank=True, null=True,
@@ -79,8 +92,7 @@ class Persona(AbstractUser):
 
     def horas_tutorias_en(self, fecha):
         figura = self.categoria_en(fecha)
-        categoria = figura.nombre.strip().upper() if figura else ""
-        return 4 if categoria in {"L.D. AYUDANTE", "AYUDANTE"} else 6
+        return figura.horas_tutorias if figura else 6
 
     def _get_session_auth_hash(self, secret=None):
         from django.utils.crypto import salted_hmac

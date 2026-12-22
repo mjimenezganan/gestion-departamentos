@@ -126,6 +126,13 @@ input[type=checkbox] { accent-color: var(--azul); }
 .historial .aviso-solape { margin-block: .3rem; font-weight: 400; white-space: normal; }
 .historial .aviso-solape summary { width: fit-content; padding: .2rem .55rem; border-radius: .4rem; background: #fff0c7; color: #704300; font-weight: 650; cursor: pointer; }
 .historial .aviso-solape ul { margin: .4rem 0; padding-left: 1.2rem; }
+.capacidad details { margin: 0 1rem .75rem; }
+.capacidad input[type="number"] { width: 7rem; }
+.capacidad#reducciones { position: relative; }
+.capacidad#reducciones .titulo-seccion { min-height: var(--alto-control); padding-right: calc(var(--alto-control) + 1rem); }
+.capacidad .alta-cargo summary { position: absolute; top: 1rem; right: 1rem; cursor: pointer; list-style: none; }
+.capacidad .alta-cargo form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.capacidad .alta-cargo p { margin: 0; }
 .historial .titulo-seccion.computo-docente { flex-wrap: wrap; }
 .computo-docente > div { margin-left: auto; text-align: right; font-size: var(--tam-dato); font-variant-numeric: tabular-nums; }
 .computo-docente strong { color: var(--azul-oscuro); }
@@ -382,6 +389,15 @@ table .marca-cambio { color: inherit; font-weight: var(--peso-etiqueta); }
 .marca-desdoble, .datos-desdoble > label { display: inline-flex; gap: .3rem; align-items: center; }
 .marca-desdoble { border: 1px solid var(--borde); border-radius: .3rem; padding: .3rem .55rem; cursor: pointer; }
 .formulario-reporte, .panel .formulario-reporte { margin: 0; }
+.panel .coordinador-prevision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--alto-control);
+  align-items: center;
+  gap: .55rem;
+  min-width: 16rem;
+  margin: 0;
+}
+.coordinador-prevision select { min-width: 0; margin: 0; }
 .tabla-horas { min-inline-size: 32rem; }
 .tabla-horas :is(td, th) { padding: .25rem .5rem; vertical-align: middle; }
 .tabla-horas input[type="number"] { min-inline-size: 5.5rem; }
@@ -404,6 +420,7 @@ table .marca-cambio { color: inherit; font-weight: var(--peso-etiqueta); }
 .filtros .accion-filtros { margin-inline-start: auto; }
 .selectores-comision { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem; }
 .solicitudes-pendientes { margin-block-start: 1rem; }
+.acciones-solicitud { flex-wrap: nowrap; width: max-content; }
 .controles-fusion { flex-wrap: nowrap; overflow-x: auto; }
 .controles-fusion label { display: flex; align-items: center; gap: .45rem; white-space: nowrap; }
 .controles-fusion input { width: 9rem; margin: 0; }
@@ -551,7 +568,7 @@ table .marca-cambio { color: inherit; font-weight: var(--peso-etiqueta); }
 #resumen.trabajos { scroll-margin-top: 9rem; }
 .trabajos form.detalle-mead { margin: .5rem 1rem 1rem; }
 .trabajos #edicion :is([name="director"], [name="codirector"]) { color: var(--secundario); font-size: .8rem; }
-.trabajos h2[data-detalle-catalogo] { cursor: help; }
+:is(.trabajos, .capacidad) h2[data-detalle-catalogo] { text-decoration: none; }
 .trabajos .filtros select:has(option[value=""]:checked),
 .trabajos .filtros input::placeholder { color: var(--secundario); opacity: 1; }
 .trabajos .filtros option { color: var(--texto); }

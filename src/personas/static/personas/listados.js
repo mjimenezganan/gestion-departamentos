@@ -64,12 +64,13 @@ for (const formulario of document.querySelectorAll('form[data-filtros]')) {
       if (conservar.length) {
         conservarFiltros(url);
         for (const enlace of document.querySelectorAll('[data-enlace-listado]')) {
-          const destino = new URL(enlace.href);
+          const atributo = enlace.matches('form') ? 'action' : 'href';
+          const destino = new URL(enlace[atributo]);
           const editar = destino.searchParams.get('editar');
           destino.search = url.search;
           if (editar) destino.searchParams.set('editar', editar);
           else destino.searchParams.delete('editar');
-          enlace.href = destino;
+          enlace[atributo] = destino;
         }
       }
       history.replaceState(history.state, '', url);

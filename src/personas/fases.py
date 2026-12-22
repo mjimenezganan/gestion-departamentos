@@ -35,7 +35,7 @@ PERMISOS = {
         ("Ver coordinadores y tribunales", "", "ver_tribunales", True),
         ("Cambios en tribunales", "El profesorado propone cambios en sus tribunales. Administración puede editar y resolver propuestas.",
          "proponer_tribunales", "editar_tribunales"),
-        ("Copiar tribunales", "Permite importarlos de otro curso y preparar los del curso anterior al entrar en una fase que lo habilite.",
+        ("Copiar tribunales", "Permite importar tribunales y preparar los del curso anterior. Con permiso de edición de tribunales también permite importar profesores responsables.",
          False, "copiar_tribunales"),
     ),
 

@@ -2,5 +2,5 @@
 <tr><td>{{ c.anexo }}.{{ c.apartado }}</td><th scope="row">{{ c }}</th>
   <td><input aria-label="Reducción de {{ c }}" form="c{{ c.pk }}" type="number" step=".01" min="0" name="reduccion" value="{{ c.reduccion|unlocalize }}" required></td>
   <td><input aria-label="Tope de {{ c }}" form="c{{ c.pk }}" type="number" step=".01" min="0" name="limite" value="{{ c.limite|default_if_none:''|unlocalize }}"></td>
-  <td><form id="c{{ c.pk }}" method="post">{% csrf_token %}<button class="boton" name="cargo" value="{{ c.pk }}">Guardar</button></form></td>
+  <td><form class="accion-tabla" id="c{{ c.pk }}" method="post">{% csrf_token %}<button class="boton boton-icono" name="cargo" value="{{ c.pk }}" title="Guardar" aria-label="Guardar reducción de {{ c }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form></td>
 </tr>

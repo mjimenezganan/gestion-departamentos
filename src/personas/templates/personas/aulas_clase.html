@@ -29,12 +29,12 @@
   </form>
   <div id="clases-del-curso">
     {% if asignatura %}
-      <div class="acciones-en-linea acciones-listado"><p>{% if not sin_coordinacion %}Asignaturas que coordina la misma persona que {% endif %}<strong>{{ asignatura.nombre }}</strong></p><a class="boton boton-icono" href="{{ ruta }}{% querystring asignatura=None %}" title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</a></div>
+      <div class="acciones-en-linea acciones-listado"><p>{% if not sin_coordinacion %}Asignaturas a cargo de la misma persona que {% endif %}<strong>{{ asignatura.nombre }}</strong></p><a class="boton boton-icono" href="{{ ruta }}{% querystring asignatura=None %}" title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</a></div>
     {% endif %}
     {% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="{{ volver }}" data-seleccion-clases{% if es_administracion %} data-coordinacion{% endif %}>{% csrf_token %}
       <div class="acciones-en-linea acciones-listado" data-seleccion-activa hidden>
-        <p role="status">{% if es_administracion %}Clases de la misma coordinación. {% endif %}Las clases de periodos incompatibles aparecen en gris.</p>
+        <p role="status">{% if es_administracion %}Clases a cargo de la misma persona. {% endif %}Las clases de periodos incompatibles aparecen en gris.</p>
         <button type="button" class="boton boton-icono" data-limpiar-seleccion title="Quitar selección" aria-label="Quitar selección">{% include 'personas/icono_accion.html' with icono='quitar' only %}</button>
       </div>
       <div class="tabla-scroll" tabindex="0" aria-label="Aulas por grupo de clase">

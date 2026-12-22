@@ -1,9 +1,11 @@
 {% extends 'personas/administracion_base.html' %}
 {% load l10n %}
 {% block contenido_admin %}
-<section class="panel listado">
-  <div class="titulo-seccion"><h2>Máximos de docencia · h/semana</h2><a href="{% url 'catalogo' 'categorias' %}">Gestionar categorías profesionales</a></div>
-  <p>El segundo valor se aplica desde el segundo aniversario del contrato. Si queda vacío se mantiene el primero.</p>
+<section class="panel listado historial capacidad">
+  <div class="titulo-seccion">
+    <h2 tabindex="0" data-detalle-catalogo="El segundo valor se aplica desde el segundo aniversario del contrato. Si queda vacío se mantiene el primero.">Máximos de docencia · h/semana</h2>
+    <a class="boton boton-icono" href="{% url 'catalogo' 'categorias' %}" title="Gestionar categorías profesionales" aria-label="Gestionar categorías profesionales">{% include 'personas/icono_accion.html' with icono='editar' only %}</a>
+  </div>
   {% if pendientes %}
     <details>
       <summary>Ayudantes doctores pendientes de clasificar ({{ pendientes|length }} periodos)</summary>
@@ -20,24 +22,43 @@
       <tr><th scope="row">{{ f }}</th>
         <td><input aria-label="Máximo de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="maximo" value="{{ f.maximo|unlocalize }}" required></td>
         <td><input aria-label="Desde el tercer año de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="tras_dos" value="{{ f.tras_dos|default_if_none:''|unlocalize }}"></td>
-        <td><form id="f{{ f.pk }}" method="post">{% csrf_token %}<button class="boton" name="figura" value="{{ f.pk }}">Guardar</button></form></td></tr>
+        <td><form class="accion-tabla" id="f{{ f.pk }}" method="post">{% csrf_token %}<button class="boton boton-icono" name="figura" value="{{ f.pk }}" title="Guardar" aria-label="Guardar máximo de {{ f }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form></td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>
-<section class="panel listado" id="reducciones">
-  <h2>Reducciones por cargo · h/semana</h2>
-  <p>Registra en la ficha solo fechas elegibles. Los PIE cuentan durante la ejecución y la participación exige financiación externa. Las prácticas externas deben ser oficiales y tener al menos 15 alumnos.</p>
-  <details><summary>Añadir cargo</summary><form method="post">{% csrf_token %}{{ nuevo.as_p }}<button class="boton">Añadir</button></form></details>
+<section class="panel listado historial capacidad" id="tutorias">
+  <div class="titulo-seccion">
+    <h2 tabindex="0" data-detalle-catalogo="Horas semanales por categoría profesional para todos los cursos. Cambiar la previsión no modifica los horarios registrados.">Tutorías previstas · h/semana</h2>
+  </div>
+  <div class="tabla-scroll"><table>
+    <thead><tr><th>Categoría profesional</th><th>Horas previstas</th><th>Acción</th></tr></thead>
+    <tbody>{% for f in categorias %}
+      <tr><th scope="row">{{ f }}</th>
+        <td><input aria-label="Tutorías previstas de {{ f }}" form="t{{ f.pk }}" type="number" min="0" max="168" name="tutorias" value="{{ f.horas_tutorias }}" required></td>
+        <td><form class="accion-tabla" id="t{{ f.pk }}" method="post">{% csrf_token %}
+          <button class="boton boton-icono" name="categoria" value="{{ f.pk }}" title="Guardar" aria-label="Guardar tutorías de {{ f }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+        </form></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="panel listado historial capacidad" id="reducciones">
+  <div class="titulo-seccion">
+    <h2 tabindex="0" data-detalle-catalogo="Registra en la ficha solo fechas elegibles. Los PIE cuentan durante la ejecución y la participación exige financiación externa. Las prácticas externas deben ser oficiales y tener al menos 15 alumnos.">Reducciones por cargo · h/semana</h2>
+  </div>
+  <details class="alta-cargo"{% if nuevo.is_bound %} open{% endif %}>
+    <summary class="boton boton-icono" title="Añadir cargo" aria-label="Añadir cargo">{% include 'personas/icono_accion.html' with icono='anadir' only %}</summary>
+    <form method="post">{% csrf_token %}{{ nuevo.as_p }}
+      <button class="boton boton-icono" title="Guardar cargo" aria-label="Guardar cargo">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    </form>
+  </details>
   <div class="tabla-scroll"><table>
     <thead><tr><th>Anexo</th><th>Cargo</th><th>Reducción</th><th>Tope opcional</th><th>Acción</th></tr></thead>
     <tbody>{% for c in cargos %}{% include 'personas/reduccion.html' %}{% endfor %}</tbody>
   </table></div>
 </section>
-<section class="panel listado">
-  <h2>Tesis y actividad reconocida</h2>
+<section class="panel listado historial capacidad">
+  <div class="titulo-seccion"><h2 tabindex="0" data-detalle-catalogo="2.13 · La dirección de TFT suma carga docente. Cada 12 ECTS aportan 0,5 h/semana. La codirección reparte los créditos al 50 %. Coeficientes sucesivos de 1 hasta 60 ECTS, 0,8 hasta 84, 0,5 hasta 120 y 0,1 en adelante. 2.12 · Inglés. Factor 1,5 para docencia acreditada en memoria y guía, salvo enseñanza del idioma. Pendiente de aplicar a los grupos.">Tesis y actividad reconocida</h2></div>
   <div class="tabla-scroll"><table><thead><tr><th>Anexo</th><th>Actividad</th><th>Por doctorando</th><th>Tope conjunto</th><th>Acción</th></tr></thead>
   <tbody>{% include 'personas/reduccion.html' with c=tesis %}</tbody></table></div>
-  <p>2.13 · La dirección de TFT suma carga docente. Cada 12 ECTS aportan 0,5 h/semana. La codirección reparte los créditos al 50 %. Coeficientes sucesivos de 1 hasta 60 ECTS, 0,8 hasta 84, 0,5 hasta 120 y 0,1 en adelante.</p>
-  <p>2.12 · Inglés. Factor 1,5 para docencia acreditada en memoria y guía, salvo enseñanza del idioma. Pendiente de aplicar a los grupos.</p>
 </section>
 {% endblock %}

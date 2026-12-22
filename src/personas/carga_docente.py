@@ -63,10 +63,11 @@ class PrevisionAsignatura:
     @property
     def detalle_coordinador(self):
         docente = self.ficha.coordinador_carga
+        cargo = "Coordinador" if self.ficha.coordinada else "Profesor responsable"
         if not docente:
-            return "Sin coordinador asignado"
+            return f"Sin {cargo.lower()} asignado"
         correo = docente.persona.email if docente.persona_id else ""
-        return f"Coordinador: {docente} · {correo}" if correo else f"Coordinador: {docente}"
+        return f"{cargo}: {docente} · {correo}" if correo else f"{cargo}: {docente}"
 
 
 ESTADOS_PREVISION = {

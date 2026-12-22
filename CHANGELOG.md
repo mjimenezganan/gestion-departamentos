@@ -1,5 +1,17 @@
 # Historial de cambios
 
+## 0.2.1 — 22 de diciembre de 2026
+
+- **Capacidad docente** permite ajustar las tutorías semanales por categoría profesional. Ayudantes y predoctorales parten de 4 horas semanales de tutoría y el resto de 6. Se respetan los valores personalizados y los horarios ya registrados. El máximo de docencia predoctoral se mantiene en 2 horas. Las tablas muestran las ayudas sobre sus títulos y los iconos para gestionar categorías y añadir cargos.
+- **TFTs y tesis** omite el curso en el título. Las cabeceras de las tablas muestran la ayuda al pasar el puntero o recibir el foco, sin subrayado.
+- **Colaboraciones y Venias** separa las solicitudes pendientes de las aprobadas por la UPM. Cada tabla permite filtrar por asignatura, titulación, interesado y semestre. Hasta la aprobación del Departamento, quien presentó la solicitud y Administración pueden editarla y borrarla. Desde esa aprobación, incluida la etapa de espera de la UPM, nadie puede editarla y solo Administración puede borrarla.
+- Administración puede importar los profesores responsables de las asignaturas no coordinadas desde otro curso. La importación pide confirmación y mantiene las designaciones sin correspondencia válida.
+- En **Asignaturas no coordinadas por el Departamento**, el botón de guardar queda junto al selector de profesor responsable. Los códigos de departamento muestran su nombre al pasar el puntero o al recibir el foco. La tabla permite filtrar por nombre de asignatura, titulación, departamento responsable y horas asignables.
+
+### Actualización desde 0.2.0
+
+Guarda una copia de la base de datos antes de actualizar. El asistente aplica la migración `0040_tutorias_por_categoria`. Las copias de Administración usan el formato 26 y se mantiene la lectura de versiones anteriores. Revisa las previsiones en **Administración → Capacidad docente → Tutorías previstas**.
+
 ## 0.2.0 — 21 de diciembre de 2026
 
 Esta versión permite comparar la capacidad docente de cada persona con la docencia registrada. Incorpora los trabajos fin de titulación (TFT), las tutorías de tesis y el cálculo por campus. También permite planificar la participación del Departamento en asignaturas que coordinan otros departamentos.

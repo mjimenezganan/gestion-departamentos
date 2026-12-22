@@ -1,7 +1,7 @@
 {% extends 'personas/base.html' %}
 {% load mead %}
 {% block titulo %}TFTs y tesis{% endblock %}
-{% block titulo_herramienta %}<h1>TFTs y tesis · {{ curso_actual }}</h1>{% endblock %}
+{% block titulo_herramienta %}<h1>TFTs y tesis</h1>{% endblock %}
 {% block contenido %}
 {% if user.administra %}
 <nav class="pestanas" aria-label="Actividad reconocida">
@@ -34,11 +34,12 @@
     <div class="titulo-seccion"><h2>Trabajos leídos en {{ anterior }}/{{ curso_actual.inicio }} según UPM</h2></div>
     {% endif %}
   {% elif modo == 'real' %}
-    <div class="titulo-seccion"><h2>TFG y TFM dirigidos en el curso</h2></div>
-    <p class="detalle-mead">Solo cuentan los aprobados y presentados. Una modificación docente requiere nueva aprobación.</p>
+    <div class="titulo-seccion">
+      <h2 tabindex="0" data-detalle-catalogo="Solo cuentan los aprobados y presentados. Una modificación docente requiere nueva aprobación.">TFG y TFM dirigidos en el curso</h2>
+    </div>
   {% else %}
     <div class="titulo-seccion">
-      <h2 tabindex="0" data-detalle-catalogo="Las fechas vacías cubren el curso. El detalle sustituye la tutoría genérica del historial en este curso.">Tutoría de tesis por doctorando</h2>
+      <h2 tabindex="0" data-detalle-catalogo="Las fechas vacías cubren el curso. El detalle sustituye la tutoría genérica del historial en este curso.">Tutorías de tesis</h2>
     </div>
   {% endif %}
   <form method="get" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-trabajos" data-conservar="profesor_resumen orden">

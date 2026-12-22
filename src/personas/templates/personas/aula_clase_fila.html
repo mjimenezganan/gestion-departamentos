@@ -4,7 +4,7 @@
   {% endif %}</td>
   <th scope="row">
     {% if es_administracion and not asignatura and not fila.unida and fila.coordinador %}
-      <a class="nombre-grupo" href="{{ ruta }}{% querystring asignatura=fila.matriculas.0.asignatura_id %}" title="{{ fila.nombre }} · Ver asignaturas de la misma coordinación">{{ fila.nombre }}</a>
+      <a class="nombre-grupo" href="{{ ruta }}{% querystring asignatura=fila.matriculas.0.asignatura_id %}" title="{{ fila.nombre }} · Ver asignaturas a cargo de la misma persona">{{ fila.nombre }}</a>
     {% else %}<span class="nombre-grupo" title="{{ fila.nombre }}">{{ fila.nombre }}</span>{% endif %}
   </th>
   <td>{% if not fila.unida %}{{ fila.matriculas.0.asignatura.titulacion.codigo }}{% endif %}</td>

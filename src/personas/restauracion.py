@@ -108,10 +108,11 @@ def categorias_de_copia(filas):
     ids, nombres = set(), set()
     for fila in filas:
         datos = preparar(m.Categoria, fila, {})
+        datos.setdefault("tutorias", None)
         ids.add(datos["id"])
         nombres.add(datos["nombre"])
         m.Categoria.objects.update_or_create(nombre=datos["nombre"], defaults={
-            k: v for k, v in datos.items() if k in ("maximo", "tras_dos")})
+            k: v for k, v in datos.items() if k in ("maximo", "tras_dos", "tutorias")})
     if len(ids) != len(filas) or len(nombres) != len(filas):
         raise ErrorCopia("Hay categorías repetidas en la copia.")
     return nombres

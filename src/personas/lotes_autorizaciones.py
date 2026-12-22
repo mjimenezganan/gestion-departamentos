@@ -1,12 +1,15 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.shortcuts import redirect
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from .autorizaciones_docentes import PENDIENTES, asignaturas_de_autorizaciones, listado_colaboraciones, tramitar_estado
+from .autorizaciones_docentes import (PENDIENTES, borrar_solicitud, permisos_solicitud,
+                                     listado_colaboraciones, solicitudes_vigentes, tramitar_estado)
+from .ediciones import confirmar_estado
 from .cursos import bloquear_curso
 from .listados import url_con_filtros
 from .models import SolicitudDocente
@@ -20,29 +23,22 @@ ACCIONES = {
     Estado.DEPARTAMENTO: ("Aprobar por el Departamento", (Estado.SOLICITADA,)),
     Estado.UPM: ("Aprobar por la UPM", (Estado.DEPARTAMENTO,)),
     Estado.DENEGADA: ("Denegar solicitudes", PENDIENTES),
+    "borrar": ("Borrar solicitud", (*PENDIENTES, Estado.UPM)),
 }
-
-
-def solicitudes_del_lote(curso, actor):
-    asignaturas = asignaturas_de_autorizaciones(curso, actor)
-    return SolicitudDocente.objects.filter(asignatura__in=asignaturas, estado__in=PENDIENTES).select_related(
-        "asignatura__titulacion", "beneficiario",
-    ).order_by("asignatura__nombre", "asignatura__titulacion__codigo", "beneficiario__nombre", "pk")
 
 
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
 def tramitar_colaboraciones(request):
-    exigir_admin(request.user)
     if request.method == "POST":
         with transaction.atomic():
             bloquear_responsabilidades()
             curso = bloquear_curso(request)
             actor = actor_vigente(request)
-            exigir_admin(actor)
             return resolver_lote(request, curso, actor)
 
+    exigir_admin(request.user)
     return redirect(url_con_filtros(request, "colaboraciones") + "#solicitudes-pendientes")
 
 
@@ -59,9 +55,16 @@ def resolver_lote(request, curso, actor):
             messages.error(request, "El curso, la fase o la cuenta ha cambiado. Revisa el lote.")
             return redirect(volver)
         destino, ids = revision[3:5]
+        if destino != "borrar":
+            exigir_admin(actor)
     else:
-        destino = request.POST.get("destino")
-        seleccion = request.POST.getlist("solicitudes")
+        destino = "borrar" if "borrar" in request.POST else request.POST.get("destino")
+        if destino != "borrar":
+            exigir_admin(actor)
+        seleccion = request.POST.getlist("borrar" if destino == "borrar" else "solicitudes")
+        if destino == "borrar" and len(seleccion) != 1:
+            messages.error(request, "Elige una sola solicitud para borrar.")
+            return redirect(volver)
         if not seleccion or any(not pk.isascii() or not pk.isdecimal() or len(pk) > 19 for pk in seleccion):
             messages.error(request, "Selecciona al menos una solicitud pendiente.")
             return redirect(volver)
@@ -75,23 +78,38 @@ def resolver_lote(request, curso, actor):
 
     titulo, estados = ACCIONES[destino]
     editable = set(curso.fase.periodos_autorizaciones(actor, editar=True))
-    solicitudes = list(solicitudes_del_lote(curso, actor).filter(pk__in=ids))
-    if len(solicitudes) != len(ids) or any(
-        not editable.intersection(solicitud.asignatura.periodos) or solicitud.estado not in estados
-        for solicitud in solicitudes
-    ):
+    solicitudes = list(solicitudes_vigentes(curso).filter(pk__in=ids))
+    permitidas = all(permisos_solicitud(s, actor, editable)[1] for s in solicitudes)
+    if not actor.administra and (not permitidas or len(solicitudes) != 1):
+        raise PermissionDenied
+    if len(solicitudes) != len(ids) or not permitidas or any(s.estado not in estados for s in solicitudes):
         messages.error(request, "Alguna solicitud ya no está disponible para esta acción. Comprueba su estado y el semestre.")
         return redirect(volver)
+
+    if destino == "borrar" and solicitudes[0].estado == Estado.UPM:
+        volver = url_con_filtros(request, "colaboraciones") + "#solicitudes-aprobadas"
 
     estado = [[s.pk, s.estado, s.asignatura_id, s.beneficiario_id, str(s.horas)] for s in solicitudes]
     datos = [actor.pk, curso.pk, curso.fase_id, destino, ids, estado]
     if not token:
         firma = signing.dumps(datos, salt=SAL_LOTE, compress=True)
+        if destino == "borrar":
+            solicitud = solicitudes[0]
+            mensaje = (f"¿Quieres borrar la solicitud de {solicitud.beneficiario} para {solicitud.asignatura} "
+                       f"({solicitud.beneficiario.get_tipo_display()}, {solicitud.horas:g} h, "
+                       f"{solicitud.get_estado_display()})? Las horas que ya se hayan registrado en Carga docente "
+                       "se conservarán y habrá que revisarlas.")
+            return confirmar_estado(request, titulo, mensaje, volver, adicionales=[("confirmacion_lote", firma)])
         return listado_colaboraciones(request, curso, actor, revision_lote={
             "titulo": titulo, "solicitudes": solicitudes, "firma": firma, "volver": volver,
         })
     if datos != revision:
         messages.error(request, "Las solicitudes han cambiado. Revisa de nuevo el lote.")
+        return redirect(volver)
+
+    if destino == "borrar":
+        borrar_solicitud(solicitudes[0], actor, curso)
+        messages.success(request, "Solicitud borrada.")
         return redirect(volver)
 
     for solicitud in solicitudes:

@@ -8,9 +8,15 @@ Las cuatro casillas de **Carga y reducciones docentes** parten activadas, tambi�
 
 Si desmarcas una casilla, la ficha excluye ese concepto. La aplicación conserva los registros y los permisos de fase. El resumen de TFT sigue permitiendo consultar las horas estimadas y avisa cuando no se aplican.
 
+## Configurar las tutorías previstas
+
+En **Administración → Capacidad docente → Tutorías previstas**, indica las horas semanales enteras de cada categoría profesional y pulsa el icono de guardar de su fila. El valor inicial es de 4 horas para Ayudante y personal predoctoral y de 6 para las demás categorías. Sin categoría vigente se aplican 6 horas.
+
+El cambio afecta a todos los cursos. Los horarios registrados se conservan. Puedes revisar las diferencias en **Personal → Horarios de tutorías → Distintas de las previstas**. Al consultar una fecha anterior se aplica la previsión configurada para la categoría que tenía la persona en esa fecha.
+
 ## Revisar contratos y reducciones
 
-En **Administración → Capacidad docente** puedes cambiar los máximos de cada figura y añadir categorías. Los valores son globales y su modificación recalcula también las fichas de cursos anteriores.
+En **Administración → Capacidad docente** puedes cambiar los máximos de cada figura. Pulsa el lápiz de **Máximos de docencia** para gestionar las categorías o el **+** de **Reducciones por cargo** para añadir un cargo. Los títulos muestran ayuda al pasar el puntero o al enfocarlos con el teclado. Los valores son globales y su modificación recalcula también las fichas de cursos anteriores.
 
 | Figura | h/semana | Desde el segundo aniversario |
 | --- | ---: | ---: |

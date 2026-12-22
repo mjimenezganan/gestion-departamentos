@@ -15,7 +15,7 @@
       <h2><a href="{% url 'tutorias' %}">Horarios de tutorías</a></h2>
       {% if user.administra %}
         <p>{% if editar_tutorias %}Puedes gestionar los horarios del profesorado.{% else %}La edición está cerrada.{% endif %}</p>
-      {% elif not tutorias_definidas %}
+      {% elif not tutorias_definidas and not tutorias_completas %}
         <p>Tutorías sin definir. Debes registrar {{ tutorias_previstas }} semanales.</p>
       {% elif not tutorias_completas %}
         <p>Tutorías con horas incorrectas. Has registrado {{ tutorias_registradas }} de {{ tutorias_previstas }} semanales.</p>
@@ -53,9 +53,9 @@
         <p>Edición habilitada por la fase ({{ periodos_editables_docencia|join:", "|lower }}).</p>
       {% endif %}
       {% if carga_coordinada %}
-        <p>Asignaturas que coordinas</p>
+        <p>Tus asignaturas</p>
         <ul>{% for ficha, asignatura, periodos, pendiente in carga_coordinada %}
-          <li>{% if ficha %}<a href="{% url 'carga_asignatura' ficha.pk %}">{{ asignatura }}</a>{% else %}{{ asignatura }}{% endif %} · {% if periodos %}Edición habilitada ({{ periodos|join:", "|lower }}){% else %}Edición cerrada{% endif %}{% if pendiente %}<small>Previsión pendiente</small>{% endif %}</li>
+          <li>{% if ficha %}<a href="{% url 'carga_asignatura' ficha.pk %}">{{ asignatura }}</a>{% else %}{{ asignatura }}{% endif %} · {% if periodos %}Edición habilitada ({{ periodos|join:", "|lower }}){% else %}Edición cerrada{% endif %}{% if ficha and not ficha.coordinada %} · Profesor responsable{% endif %}{% if pendiente %}<small>Previsión pendiente</small>{% endif %}</li>
         {% endfor %}</ul>
       {% endif %}
     </section>

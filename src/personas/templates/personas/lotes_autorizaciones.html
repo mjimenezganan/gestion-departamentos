@@ -1,43 +1,84 @@
-<section class="panel listado solicitudes-pendientes" id="solicitudes-pendientes" aria-label="Solicitudes pendientes">
-  <h2>Solicitudes pendientes</h2>
-    {% if revision_lote %}
-      <form method="post" action="{% url 'tramitar_colaboraciones' %}{% querystring %}#solicitudes-pendientes" class="acciones-listado">
-        {% csrf_token %}
-        <h3>{{ revision_lote.titulo }}</h3>
-        <ul>{% for solicitud in revision_lote.solicitudes %}
-          <li>{{ solicitud.beneficiario }} · {{ solicitud.asignatura }} · {{ solicitud.horas|floatformat:"-2" }} h</li>
-        {% endfor %}</ul>
-        <input type="hidden" name="confirmacion_lote" value="{{ revision_lote.firma }}">
-        <div class="acciones-en-linea">
-          <button class="boton" type="submit">Confirmar</button>
-          <a class="boton secundario" href="{{ revision_lote.volver }}">Cancelar</a>
-        </div>
-      </form>
-    {% else %}
-    <form method="post" action="{% url 'tramitar_colaboraciones' %}{% querystring %}#solicitudes-pendientes">
+<section class="panel listado solicitudes-pendientes" id="solicitudes-{{ tabla.id }}" aria-label="{{ tabla.titulo }}">
+  <h2>{{ tabla.titulo }}</h2>
+  {% if revision_lote and not tabla.aprobadas %}
+    <form method="post" action="{% url 'tramitar_colaboraciones' %}{% querystring %}#solicitudes-pendientes" class="acciones-listado">
       {% csrf_token %}
-      {% if pendientes %}
-        <div class="acciones-en-linea acciones-listado">
-          <button class="boton" type="submit" name="destino" value="departamento">Aprobar por el Departamento</button>
-          <button class="boton secundario" type="submit" name="destino" value="upm">Aprobar por la UPM</button>
-          <button class="boton peligro" type="submit" name="destino" value="denegada">Denegar seleccionadas</button>
-        </div>
+      <h3>{{ revision_lote.titulo }}</h3>
+      <ul>{% for solicitud in revision_lote.solicitudes %}
+        <li>{{ solicitud.beneficiario }} · {{ solicitud.asignatura }} · {{ solicitud.horas|floatformat:"-2" }} h</li>
+      {% endfor %}</ul>
+      <input type="hidden" name="confirmacion_lote" value="{{ revision_lote.firma }}">
+      <div class="acciones-en-linea">
+        <button class="boton" type="submit">Confirmar</button>
+        <a class="boton secundario" href="{{ revision_lote.volver }}">Cancelar</a>
+      </div>
+    </form>
+  {% else %}
+    <form method="get" action="{% url 'colaboraciones' %}" class="filtros filtros-catalogo" data-filtros="resultados-{{ tabla.id }}"
+          data-conservar="{% if tabla.aprobadas %}q titulacion interesado semestre{% else %}aprobadas_q aprobadas_titulacion aprobadas_interesado aprobadas_semestre{% endif %}">
+      <label>Asignatura<input type="search" name="{{ tabla.prefijo }}q" value="{{ tabla.q }}" placeholder="Nombre o código"></label>
+      <label>Titulación<select name="{{ tabla.prefijo }}titulacion">
+        <option value="">Todas</option>
+        {% for codigo, nombre in tabla.planes %}<option value="{{ codigo }}"{% if tabla.titulacion == codigo %} selected{% endif %}>{{ codigo }} · {{ nombre }}</option>{% endfor %}
+      </select></label>
+      <label>Interesado<input type="search" name="{{ tabla.prefijo }}interesado" value="{{ tabla.interesado }}" placeholder="Nombre o apellidos"></label>
+      <label>Semestre<select name="{{ tabla.prefijo }}semestre">
+        <option value="">Todos</option>
+        <option value="1S"{% if tabla.semestre == '1S' %} selected{% endif %}>Primer semestre</option>
+        <option value="2S"{% if tabla.semestre == '2S' %} selected{% endif %}>Segundo semestre</option>
+      </select></label>
+      <noscript>
+        {% for otra in tablas %}{% if otra.id != tabla.id %}
+          <input type="hidden" name="{{ otra.prefijo }}q" value="{{ otra.q }}">
+          <input type="hidden" name="{{ otra.prefijo }}titulacion" value="{{ otra.titulacion }}">
+          <input type="hidden" name="{{ otra.prefijo }}interesado" value="{{ otra.interesado }}">
+          <input type="hidden" name="{{ otra.prefijo }}semestre" value="{{ otra.semestre }}">
+        {% endif %}{% endfor %}
+        <button class="boton secundario" type="submit">Aplicar filtros</button>
+      </noscript>
+    </form>
+    <div id="resultados-{{ tabla.id }}">
+      {% if tabla.acciones %}
+        <form method="post" data-enlace-listado action="{% url 'tramitar_colaboraciones' %}{% querystring %}#solicitudes-{{ tabla.id }}">
+          {% csrf_token %}
+          {% if tabla.tramitar %}
+            <div class="acciones-en-linea acciones-listado">
+              <button class="boton" name="destino" value="departamento">Aprobar por el Departamento</button>
+              <button class="boton secundario" name="destino" value="upm">Aprobar por la UPM</button>
+              <button class="boton peligro" name="destino" value="denegada">Denegar seleccionadas</button>
+            </div>
+          {% endif %}
       {% endif %}
-      <div class="tabla-scroll" tabindex="0" aria-label="Solicitudes pendientes"><table>
-        <thead><tr><th scope="col">Seleccionar</th><th scope="col">Asignatura</th><th scope="col">Persona beneficiaria</th><th scope="col">Modalidad</th><th scope="col">Horas</th><th scope="col">Estado</th></tr></thead>
+      <div class="tabla-scroll" tabindex="0" aria-label="{{ tabla.titulo }}"><table>
+        <thead><tr>
+          {% if tabla.tramitar %}<th scope="col">Seleccionar</th>{% endif %}
+          {% if tabla.acciones %}<th scope="col">Acciones</th>{% endif %}
+          <th scope="col">Asignatura</th><th scope="col">Titulación</th><th scope="col">Interesado</th>
+          <th scope="col">Modalidad</th><th scope="col">Horas</th><th scope="col">Estado</th>
+        </tr></thead>
         <tbody>
-          {% for solicitud in pendientes %}
+          {% for solicitud in tabla.filas %}
             <tr>
-              <td><input type="checkbox" name="solicitudes" value="{{ solicitud.pk }}" aria-label="Seleccionar {{ solicitud.beneficiario }} en {{ solicitud.asignatura }}"></td>
-              <td><a href="{% url 'autorizaciones_asignatura' solicitud.asignatura_id %}">{{ solicitud.asignatura }}</a></td>
-              <td>{{ solicitud.beneficiario }}</td><td>{{ solicitud.beneficiario.get_tipo_display }}</td>
-              <td>{{ solicitud.horas|floatformat:"-2" }}</td><td>{{ solicitud.get_estado_display }}</td>
+              {% if tabla.tramitar %}
+                <td>{% if solicitud.borrable %}<input type="checkbox" name="solicitudes" value="{{ solicitud.pk }}" aria-label="Seleccionar {{ solicitud.beneficiario }} en {{ solicitud.asignatura }}">{% endif %}</td>
+              {% endif %}
+              {% if tabla.acciones %}<td>{% if solicitud.borrable %}
+                {% include 'personas/acciones_solicitud.html' %}
+              {% endif %}</td>{% endif %}
+              <td><a data-enlace-listado href="{% url 'autorizaciones_asignatura' solicitud.asignatura_id %}{% querystring %}">{{ solicitud.asignatura.nombre }}</a><small>{{ solicitud.asignatura.codigo }} · {{ solicitud.asignatura.periodos|join:", " }}</small></td>
+              <td>{{ solicitud.asignatura.titulacion.nombre }}<small>{{ solicitud.asignatura.titulacion.codigo }}</small></td>
+              <td><a data-enlace-listado href="{% url 'editar_colaboracion' solicitud.asignatura_id solicitud.pk %}{% querystring %}">{{ solicitud.beneficiario }}</a></td>
+              <td>{{ solicitud.beneficiario.get_tipo_display }}</td>
+              <td>{{ solicitud.horas|floatformat:"-2" }}</td>
+              <td{% if solicitud.estado == 'departamento' %} class="pendiente-upm"{% endif %}>{{ solicitud.get_estado_display }}</td>
             </tr>
           {% empty %}
-            <tr><td colspan="6">No hay solicitudes pendientes de tramitar para este curso y filtro.</td></tr>
+            <tr><td colspan="6">No hay solicitudes {{ tabla.id }} para este curso y estos filtros.</td></tr>
           {% endfor %}
         </tbody>
       </table></div>
-    </form>
-    {% endif %}
+      {% if tabla.acciones %}</form>{% endif %}
+      <p class="total-listado">{{ tabla.filas|length }} resultado{{ tabla.filas|length|pluralize }}</p>
+    </div>
+  {% endif %}
 </section>

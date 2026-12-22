@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
@@ -16,6 +17,14 @@ class MaximoForm(forms.ModelForm):
     class Meta:
         model = Categoria
         fields = ["maximo", "tras_dos"]
+
+
+class TutoriasForm(forms.ModelForm):
+    tutorias = forms.IntegerField(min_value=0, max_value=168)
+
+    class Meta:
+        model = Categoria
+        fields = ["tutorias"]
 
 
 class ReduccionForm(forms.ModelForm):
@@ -44,6 +53,9 @@ def capacidad(request):
         if "figura" in request.POST:
             valor = get_object_or_404(Categoria.objects.exclude(nombre=AYUDANTE_DOCTOR), pk=request.POST["figura"])
             form = MaximoForm(request.POST, instance=valor)
+        elif "categoria" in request.POST:
+            valor = get_object_or_404(Categoria, pk=request.POST["categoria"])
+            form = TutoriasForm(request.POST, instance=valor)
         elif "cargo" in request.POST:
             valor = get_object_or_404(Cargo, pk=request.POST["cargo"])
             form = ReduccionForm(request.POST, instance=valor)
@@ -53,10 +65,12 @@ def capacidad(request):
             valor = form.save()
             auditar(actor, actor, "configurar_capacidad", valor=str(valor), campos=form.changed_data)
             messages.success(request, f"Guardado · {valor}")
+            if isinstance(form, TutoriasForm):
+                return redirect(reverse("capacidad", fragment="tutorias"))
             return redirect("capacidad")
         messages.error(request, form.errors.as_text())
     return render(request, "personas/capacidad.html", {
-        "pestana_admin": "capacidad", "figuras": Categoria.objects.exclude(nombre=AYUDANTE_DOCTOR),
+        "pestana_admin": "capacidad", "categorias": Categoria.objects.all(), "figuras": Categoria.objects.exclude(nombre=AYUDANTE_DOCTOR),
         "pendientes": PeriodoCategoria.objects.filter(categoria__nombre=AYUDANTE_DOCTOR).select_related(
             "persona").order_by("persona__last_name", "persona__first_name", "inicio"),
         "cargos": Cargo.objects.exclude(pk=TESIS), "tesis": Cargo.objects.get(pk=TESIS), "nuevo": nuevo,

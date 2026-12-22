@@ -1,0 +1,6 @@
+<div class="acciones-en-linea acciones-solicitud">
+  {% if solicitud.modificable %}
+    <a class="boton boton-icono" data-enlace-listado href="{% url 'editar_colaboracion' solicitud.asignatura_id solicitud.pk %}{% querystring %}" title="Editar solicitud" aria-label="Editar solicitud de {{ solicitud.beneficiario }} en {{ solicitud.asignatura }}">{% include 'personas/icono_accion.html' with icono='editar' only %}</a>
+  {% endif %}
+  <button class="boton boton-icono peligro" name="borrar" value="{{ solicitud.pk }}" title="Borrar solicitud" aria-label="Borrar solicitud de {{ solicitud.beneficiario }} en {{ solicitud.asignatura }}">{% include 'personas/icono_accion.html' with icono='borrar' only %}</button>
+</div>
