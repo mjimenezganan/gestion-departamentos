@@ -193,7 +193,7 @@ for persona in Persona.objects.filter(autorizados, is_active=True).distinct():
 El comando pide la clave dos veces sin mostrarla. Usa al menos 14 caracteres. Para asignar o sustituir una contraseña, utiliza el identificador que aparece en el listado:
 
 ```bash
-gestion_django credencial_local director.dlsiis.etsiinf@upm.es
+gestion_django credencial_local administracion@ejemplo.org
 ```
 
 Para crear una cuenta independiente desde el servidor, usa un correo libre. Si la cuenta independiente ya existe, se sustituye su contraseña:
@@ -270,13 +270,17 @@ Durante la instalación se preparan las dependencias, se conserva la configuraci
 
 ### Primera carga en el servidor
 
-Cuando la base no tiene personas, el asistente solicita la ruta del ZIP de **Todo**. Tras importar los datos, ofrece crear las contraseñas de Dirección y Secretaría. Si la carga ya se hizo, conserva los datos y permite configurar los accesos locales cuando lo indiques.
+Si la base está vacía, **Instalar o continuar una instalación** solicita primero la ruta del ZIP de **Todo**. Puedes dejarla vacía. Si creas cuentas antes de importar el ZIP, tendrás que restaurarlo desde **Administración → Backup**. Para aplazar la carga inicial por consola, omite también la creación de cuentas.
 
-Introduce y confirma primero la contraseña de Dirección y después la de Secretaría. Cada cuadro identifica el cargo y el correo, y muestra asteriscos al escribir. Usa al menos 14 caracteres. Si Tab mueve el cursor a un botón, Mayús+Tab permite volver al campo.
+El asistente ofrece crear hasta dos cuentas administrativas independientes. Para cada una escribe un correo libre que usarás como identificador y una contraseña de entre 14 y 512 caracteres. Confirma la contraseña en el segundo cuadro. No se envían enlaces a estas cuentas. Los correos deben ser distintos entre sí y de los de las fichas personales.
 
-Si la contraseña se rechaza, puedes corregirla u omitir esa cuenta y continuar. Omitirla conserva su estado anterior. El archivo `instalacion.log` indica el resultado por cargo sin guardar las contraseñas.
+Puedes corregir los datos u omitir una cuenta. Al reanudar, el asistente cuenta las independientes activas con contraseña y ofrece solo las que faltan hasta dos. Conserva los accesos existentes. El registro de instalación no guarda las contraseñas.
 
 ### Comprobaciones al terminar
+
+1. Abre la URL del servicio, pulsa **Acceso administrativo con contraseña** y entra con una de las cuentas creadas.
+2. En **Administración → General**, revisa el nombre, las siglas, el código, el centro de referencia y el resto de datos del Departamento.
+3. Gestiona las fichas de usuarios en **Personal → Personal del Departamento**. Revisa las cuentas independientes y las contraseñas del personal autorizado en **Administración → Accesos**.
 
 El asistente valida la configuración de Apache y comprueba localmente por HTTPS la página de acceso antes de retirar el marcador de mantenimiento. Comprueba desde el navegador el acceso administrativo y el [envío de un enlace](#comprobar-el-envío). La documentación de la API está en `/gestion/api/v1/docs`.
 
@@ -300,7 +304,7 @@ El asistente corregido extrae el paquete en una subcarpeta privada de la operaci
 
 ## Actualizar código y base de datos
 
-Ejecuta el mismo asistente, elige **Actualizar a una release** e indica la versión publicada. El asistente guarda la copia previa, actualiza el código, instala las dependencias, aplica las migraciones y genera los estáticos. Conserva los archivos de entorno, las unidades ya instaladas, el VirtualHost y los datos. El último número instalado se guarda en `/etc/dlsiis/version-instalada` tras comprobar el acceso.
+Ejecuta el mismo asistente, elige **Actualizar a una release** e indica la versión publicada. La actualización omite la carga inicial del ZIP y la creación de cuentas administrativas. El asistente guarda la copia previa, actualiza el código, instala las dependencias, aplica las migraciones y genera los estáticos. Conserva los archivos de entorno, las unidades ya instaladas, el VirtualHost y los datos. El último número instalado se guarda en `/etc/dlsiis/version-instalada` tras comprobar el acceso.
 
 Si la actualización falla, el asistente muestra el directorio con el registro y las copias. El marcador de mantenimiento queda activo para que puedas corregir el fallo y continuar. Si necesitas volver atrás después de migrar, restaura el código del archivo `codigo-anterior.tar.gz` y el volcado `base-anterior.sql.gz` en una base vacía. Apunta Django y la vista de correo a la base recuperada y ejecuta `limpiar_accesos --tras-restaurar` antes de abrir el servicio, para invalidar las sesiones y enlaces anteriores. [Guía de copias](copias-de-la-aplicacion.md)
 

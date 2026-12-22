@@ -2,9 +2,11 @@
 from decimal import Decimal
 
 AYUDANTE_DOCTOR = "L.D. PRF.AYUDANTE DOCTOR"
+PREDOCTORAL = "L.D. PREDOCT. INI. CARRERA DOC"
+PREDOCTORAL_ANTERIOR = "PREDOCTORAL DE INICIO A LA CARRERA DOCENTE"
 FIGURAS = {
     "L.D. AYUDANTE": (2, None),
-    "PREDOCTORAL DE INICIO A LA CARRERA DOCENTE": (2, None),
+    PREDOCTORAL: (2, None),
     "L.D. PRF.COLABORADOR": (12, None),
     AYUDANTE_DOCTOR + " (LOU)": (6, 8),
     AYUDANTE_DOCTOR + " (LOSU)": (6, None),
@@ -51,7 +53,14 @@ CARGOS = [
 ]
 
 
+def nombre_figura(nombre):
+    if nombre and " ".join(nombre.upper().split()) in (PREDOCTORAL, PREDOCTORAL_ANTERIOR):
+        return PREDOCTORAL
+    return nombre
+
+
 def maximos_iniciales(nombre):
+    nombre = nombre_figura(nombre)
     if nombre.startswith("L.D. PREDOCT"):
         return 2, None
     return FIGURAS.get(nombre, (8, None))

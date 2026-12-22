@@ -23,7 +23,7 @@ from .cursos import (acceso_carga_docente, acceso_catalogo, acceso_tribunales, a
 from .ediciones import avisar_edicion_interrumpida, confirmar_estado, fase_del_formulario, identificador_edicion
 from .listados import coincide_busqueda, ordenar, texto_busqueda, url_con_filtros
 from .models import (Area, Asignatura, CambioTribunal, CampusUPM, Categoria, Curso, DepartamentoCatalogo, DocenteCurso, EscuelaUPM, FaseCurso,
-                     MiembroComision, Persona, TipoAsignatura, Titulacion, Tribunal)
+                     GrupoDepartamento, MiembroComision, Persona, TipoAsignatura, Titulacion, Tribunal, UnidadDocente, UnidadGasto)
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente, exigir_admin
 
@@ -125,6 +125,9 @@ class EscuelaUPMForm(ValorAcademicoForm):
 
 
 CATALOGOS = {
+    "unidades-docentes": (UnidadDocente, forms.modelform_factory(UnidadDocente, fields=["nombre"]), "Unidades docentes"),
+    "grupos": (GrupoDepartamento, forms.modelform_factory(GrupoDepartamento, fields=["nombre"]), "Grupos"),
+    "unidades-gasto": (UnidadGasto, forms.modelform_factory(UnidadGasto, fields=["nombre"]), "Unidades de gasto"),
     "campus-upm": (CampusUPM, CampusUPMForm, "Campus de la UPM"),
     "categorias": (Categoria, CategoriaForm, "Categorías profesionales"),
     "areas": (Area, AreaForm, "Áreas de conocimiento"),
@@ -575,7 +578,7 @@ def catalogo(request, tipo, pk=None):
             messages.success(request, "Valor guardado.")
             return redirect(volver)
     criterios = [("nombre", "Nombre", "nombre")]
-    if tipo != "categorias":
+    if "codigo" in formulario.base_fields:
         criterios.append(("codigo", "Siglas" if tipo == "escuelas-upm" else "Código", "codigo"))
     consulta = modelo.objects.all()
     if modelo is EscuelaUPM:

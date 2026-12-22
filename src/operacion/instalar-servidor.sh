@@ -127,38 +127,114 @@ django() {
     -p "EnvironmentFile=$config/gestion.env" --working-directory="$app" \
     "$app/.venv/bin/python" src/manage.py "$@"
 }
+# El comando --crear también puede renovar cuentas en las versiones ya publicadas.
+# Comprobar la disponibilidad y crear bajo el mismo bloqueo evita sustituir claves.
+crear_cuenta_inicial() {
+  django --pipe shell -c '
+import sys
+from django.core.management import call_command, CommandError
+from django.db import transaction
+from django.db.models import Q
+from personas.models import Persona
+from personas.seguridad import bloquear_responsabilidades
+
+correo = sys.stdin.readline().strip().lower()
+with transaction.atomic():
+    bloquear_responsabilidades()
+    if Persona.objects.filter(Q(email__iexact=correo) | Q(username__iexact=correo)).exists():
+        raise CommandError("Ese correo ya está en uso. Elige otro identificador.")
+    call_command("credencial_local", "--crear", "--", correo)
+'
+}
+
 configurar_credencial() {
-  local cargo=$1 cuenta=$2 clave repetida salida motivo
-  printf 'Configurando acceso local de %s (%s)\n' "$cargo" "$cuenta" >>"$log"
+  local ordinal=$1 cuenta= clave repetida salida motivo
   while true; do
-    if ! clave=$(secreto "$cargo ($cuenta)\nNueva contraseña local (mínimo 14 caracteres)") ||
-       ! repetida=$(secreto "$cargo ($cuenta)\nRepite la contraseña local"); then
+    if ! cuenta=$(preguntar "$ordinal cuenta administrativa independiente. Correo de acceso" "$cuenta"); then
+      motivo='Entrada cancelada.'
+    elif [[ ! $cuenta =~ ^[^@[:space:]]+@[^@[:space:]]+$ || ${#cuenta} -gt 150 ]]; then
+      motivo='Introduce un correo válido de hasta 150 caracteres.'
+    elif ! clave=$(secreto "$cuenta\nNueva contraseña local (mínimo 14 caracteres)") ||
+         ! repetida=$(secreto "$cuenta\nRepite la contraseña local"); then
       motivo='Entrada cancelada.'
     elif [[ $clave != "$repetida" ]]; then
       motivo='Las contraseñas no coinciden.'
-    elif (( ${#clave} < 14 )); then
-      motivo='La contraseña debe tener al menos 14 caracteres.'
+    elif (( ${#clave} < 14 || ${#clave} > 512 )); then
+      motivo='La contraseña debe tener entre 14 y 512 caracteres.'
     else
-      fase "Guardando la contraseña de $cargo"
-      # Sin terminal, credencial_local lee las dos respuestas de la tubería.
-      # No pasar claves como argumentos ni registrar los avisos de getpass.
-      if salida=$(printf '%s\n%s\n' "$clave" "$repetida" | django --pipe credencial_local --crear "$cuenta" 2>&1); then
-        printf 'Credencial de %s actualizada.\n' "$cargo" >>"$log"
+      fase "Creando la cuenta administrativa"
+      if salida=$(printf '%s\n' "$cuenta" "$clave" "$repetida" | crear_cuenta_inicial 2>&1); then
+        printf '%s cuenta administrativa creada.\n' "$ordinal" >>"$log"
+        cuentas=$((cuentas + 1))
         return 0
       fi
       motivo=$(sed -n 's/.*CommandError: //p' <<<"$salida")
       if [[ -z $motivo ]]; then
-        printf '%s\n' "$salida" >>"$log"
-        motivo="Error al configurar el acceso. Consulta $log."
+        motivo="No se pudo crear la cuenta. Comprueba el servicio y la base de datos."
       fi
     fi
-    printf '%s: %s\n' "$cargo" "$motivo" >>"$log"
-    if ! ui --yes-label 'Reintentar' --no-label 'Omitir cuenta' --yesno "$cargo ($cuenta)\n$motivo\n¿Volver a introducir la contraseña?" 12 76; then
-      printf 'Se omite el acceso local de %s.\n' "$cargo" >>"$log"
-      pendientes+=" $cargo"
+    if ! ui --yes-label 'Reintentar' --no-label 'Omitir cuenta' --yesno "$ordinal cuenta\n$motivo\n¿Volver a introducir los datos?" 12 76; then
+      printf 'Se omite la creación de la cuenta.\n' >>"$log"
       return 0
     fi
   done
+}
+
+configurar_accesos() {
+  [[ $accion == instalar ]] || return 0
+  fase 'Comprobando los datos y los accesos'
+  personas=$(django --pipe shell -c 'from personas.models import Persona; print(Persona.objects.count())' 2>>"$log" | tail -n 1)
+  if [[ $personas == 0 ]]; then
+    zip=$(preguntar 'Ruta al ZIP de Todo para la primera carga. Deja vacío para continuar sin ZIP.') || exit 0
+    if [[ -n $zip ]]; then
+      install -d -m 0750 -o root -g "$(id -gn "$web")" /srv/dlsiis/datos-privados
+      install -m 0640 -o root -g "$(id -gn "$web")" "$zip" /srv/dlsiis/datos-privados/instalacion-todo.zip
+      hacer django --pipe restaurar_copia_inicial /srv/dlsiis/datos-privados/instalacion-todo.zip
+      personas=1
+    fi
+  fi
+
+  local aviso='Cada cuenta necesita un correo libre y una contraseña local. Podrás gestionar los accesos desde la web.'
+  cuentas=$(django --pipe shell -c '
+from personas.models import Persona
+activas = Persona.objects.filter(cuenta_administrativa=True, is_active=True)
+print(sum(1 for cuenta in activas if cuenta.password and cuenta.has_usable_password()))
+' 2>>"$log" | tail -n 1)
+  [[ $cuentas =~ ^[0-9]+$ ]] || fallar 'No se pudieron comprobar las cuentas administrativas.'
+  if (( cuentas >= 2 )); then
+    return 0
+  fi
+  if [[ $personas == 0 ]]; then
+    aviso+="\n\nSin ZIP, crear una cuenta cierra la carga inicial por consola. Podrás restaurar la copia en Administración → Backup. Si prefieres cargarla en otra ejecución, elige No."
+  fi
+  if (( cuentas == 0 )); then
+    if ui --defaultno --yesno "¿Configurar las dos cuentas administrativas iniciales?\n\n$aviso" 15 76; then
+      configurar_credencial Primera
+      configurar_credencial Segunda
+    fi
+  elif ui --defaultno --yesno "Ya hay una cuenta administrativa. ¿Crear la segunda?\n\n$aviso" 12 76; then
+    configurar_credencial Segunda
+  fi
+}
+
+resumir_accesos() {
+  if [[ $accion == actualizar ]]; then
+    printf 'Se conservan las cuentas y contraseñas administrativas.\n'
+    return 0
+  fi
+  if [[ -n ${zip:-} ]]; then
+    printf 'Copia inicial restaurada.\n'
+  elif [[ $personas == 0 && $cuentas == 0 ]]; then
+    printf 'Carga del ZIP inicial pendiente.\n'
+  fi
+  printf 'Cuentas administrativas independientes con contraseña habilitada: %s.\n' "$cuentas"
+  if (( cuentas == 0 )); then
+    printf 'Para crear una cuenta, vuelve a elegir Instalar o continuar una instalación.\n'
+  fi
+  printf '\nPrimeros pasos\n'
+  printf '1. Entra con una cuenta independiente en Acceso administrativo con contraseña.\n'
+  printf '2. En Administración → General, revisa el nombre, las siglas, el código,\n   el centro de referencia y los demás datos del Departamento.\n'
+  printf '3. Gestiona los usuarios en Personal → Personal del Departamento y\n   los permisos y contraseñas en Administración → Accesos.\n'
 }
 asignar_env() {
   local valor=${2//\\/\\\\}
@@ -188,9 +264,9 @@ version_actual=
 accion=$(ui --menu 'Elige una operación' 12 74 3 \
   instalar 'Instalar o continuar una instalación' \
   actualizar 'Actualizar a una release') || exit 0
-version=$(preguntar 'Versión publicada (por ejemplo, 0.2.1)' "${version_actual:-0.2.1}") || exit 0
+version=$(preguntar 'Versión publicada (por ejemplo, 0.2.2)' "${version_actual:-0.2.2}") || exit 0
 version=${version#v}
-[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fallar 'Indica una versión como 0.2.1.'
+[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fallar 'Indica una versión como 0.2.2.'
 if [[ $accion == instalar && -n $version_actual && $version_actual != "$version" ]]; then
   fallar "La versión instalada es $version_actual. Elige Actualizar para cambiarla."
 fi
@@ -363,22 +439,7 @@ hacer "$app/.venv/bin/python" -m pip install -r "$app/requirements.txt"
 hacer "$app/.venv/bin/python" -m pip check
 hacer django --pipe migrate --noinput
 
-fase 'Comprobando los datos y los accesos'
-personas=$(django --pipe shell -c 'from personas.models import Persona; print(Persona.objects.count())' 2>>"$log" | tail -n 1)
-if [[ $personas == 0 ]]; then
-  zip=$(preguntar 'Ruta al ZIP de Todo para la primera carga. Deja vacío para cargarlo en otra ejecución.') || exit 0
-  if [[ -n $zip ]]; then
-    install -d -m 0750 -o root -g "$(id -gn "$web")" /srv/dlsiis/datos-privados
-    install -m 0640 -o root -g "$(id -gn "$web")" "$zip" /srv/dlsiis/datos-privados/instalacion-todo.zip
-    hacer django --pipe restaurar_copia_inicial /srv/dlsiis/datos-privados/instalacion-todo.zip
-    personas=1
-  fi
-fi
-pendientes=
-if [[ $personas != 0 ]] && ui --defaultno --yesno '¿Configurar las contraseñas locales? Primero Dirección y después Secretaría. Se pedirá cada contraseña dos veces.' 8 73; then
-  configurar_credencial Dirección director.dlsiis.etsiinf@upm.es
-  configurar_credencial Secretaría secretario.dlsiis.etsiinf@upm.es
-fi
+configurar_accesos
 fase 'Recopilando archivos estáticos y comprobando Django'
 hacer django --pipe collectstatic --noinput
 hacer django --pipe check --deploy
@@ -493,14 +554,7 @@ resumen="$registro/resumen.txt"
   printf 'Versión %s instalada en %s\n' "$version" "$url"
   printf 'Código sincronizado en %s\n' "$app"
   printf 'Migraciones completadas y acceso HTTPS comprobado localmente.\n'
-  if [[ $personas == 0 ]]; then
-    printf 'Carga del ZIP inicial pendiente.\n'
-  elif [[ -n ${zip:-} ]]; then
-    printf 'Copia inicial restaurada.\n'
-  fi
-  if [[ -n $pendientes ]]; then
-    printf 'Contraseñas sin actualizar  %s.\n' "${pendientes# }"
-  fi
+  resumir_accesos
   printf '\n'
   estado_servidor 2>>"$log"
   if [[ -n $motivo_correo ]]; then

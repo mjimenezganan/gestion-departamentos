@@ -19,7 +19,11 @@ from django.utils import timezone
 from . import models as m
 
 
-VERSION = 26
+VERSION = 27
+CATALOGOS_PERSONAL = {
+    "unidades_docentes": m.UnidadDocente, "grupos": m.GrupoDepartamento, "unidades_gasto": m.UnidadGasto,
+}
+ADSCRIPCIONES = ("unidad_docente", "grupo", "unidad_gasto")
 REDUCCIONES_V23 = {"considerar_tft", "considerar_tesis", "considerar_coordinacion_pie", "considerar_participacion_pie"}
 UMBRALES_GRUPOS = {"max_grupos_grado": 5, "max_grupos_master": 1}
 PERMISOS_AUTORIZACIONES = {
@@ -34,6 +38,7 @@ MAX_BYTES = 100 * 1024 * 1024
 NOMBRE = re.compile(r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}-)?[0-9]{6}(?:-[a-z0-9_-]{1,140})?-[0-9a-f]{32}\.zip")
 PERSONAL = {"personas": m.Persona}
 ADMINISTRACION = {
+    **CATALOGOS_PERSONAL,
     "nombramientos": m.Nombramiento,
     "areas": m.Area, "categorias": m.Categoria, "cargos": m.Cargo, "fases": m.FaseCurso,
     "tipos_asignatura": m.TipoAsignatura, "departamentos": m.DepartamentoCatalogo,
@@ -210,11 +215,15 @@ def crear_copias(alcances, *, motivo="manual"):
     comunes = {}
     if any(alcance.personal for alcance in alcances):
         categorias = dict(m.Categoria.objects.values_list("pk", "nombre"))
-        personal = filas(m.Persona, personas, cuenta_administrativa=False)
+        # Los nombres permiten restaurar Personal aunque cambien los identificadores locales.
+        personal = list(m.Persona.objects.filter(cuenta_administrativa=False).order_by("pk").values(
+            *campos(m.Persona), *(campo + "__nombre" for campo in ADSCRIPCIONES)))
         figuras = filas(m.PeriodoCategoria, personas)
         for fila in figuras:
             fila["categoria"] = categorias[fila.pop("categoria_id")]
         for fila in personal:
+            for campo in ADSCRIPCIONES:
+                fila[campo] = fila.pop(campo + "__nombre")
             fila.pop("ptgas_autorizado")
             fila.pop("ptgas_gestiona_fases")
         comunes["personal.json"] = serializar({"personas": personal, "figuras": figuras})
@@ -334,6 +343,9 @@ def esquema_documentos(alcance, version):
             esquema["personal.json"]["figuras"] = m.PeriodoCategoria
     if alcance.administracion:
         admin = ADMINISTRACION.copy()
+        if version < 27:
+            for clave in CATALOGOS_PERSONAL:
+                del admin[clave]
         if version < 18:
             del admin["nombramientos"]
         if version < 3:
@@ -468,6 +480,8 @@ def documentos_validados(manifiesto, esquema, zip_copia):
             raise ErrorCopia(f"El esquema de {ruta} no coincide con la versión de la copia.")
         for clave, modelo in modelos.items():
             esperados = set(campos(modelo)) if modelo else {"email", "ptgas_autorizado", "ptgas_gestiona_fases"}
+            if modelo is m.Persona and manifiesto["version"] >= 27:
+                esperados.update(ADSCRIPCIONES)
             if modelo is m.Categoria and manifiesto["version"] < 26:
                 esperados.remove("tutorias")
             if modelo is m.EscuelaUPM and manifiesto["version"] < 24:

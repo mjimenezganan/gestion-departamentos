@@ -1,11 +1,16 @@
 {% extends 'personas/administracion_base.html' %}
 {% load l10n %}
 {% block contenido_admin %}
-<section class="panel listado historial capacidad">
+<section class="panel listado historial capacidad con-alta" id="figuras">
   <div class="titulo-seccion">
-    <h2 tabindex="0" data-detalle-catalogo="El segundo valor se aplica desde el segundo aniversario del contrato. Si queda vacío se mantiene el primero.">Máximos de docencia · h/semana</h2>
-    <a class="boton boton-icono" href="{% url 'catalogo' 'categorias' %}" title="Gestionar categorías profesionales" aria-label="Gestionar categorías profesionales">{% include 'personas/icono_accion.html' with icono='editar' only %}</a>
+    <h2 tabindex="0" data-detalle-catalogo="Horas semanales para todos los cursos. El máximo global de docencia se mantiene salvo que indiques otro para cuando se cumplan 24 meses de contrato. Las tutorías previstas se aplican por figura sin modificar los horarios registrados.">Figuras de profesorado</h2>
   </div>
+  <details class="alta-capacidad"{% if nueva.is_bound %} open{% endif %}>
+    <summary class="boton boton-icono" title="Añadir figura" aria-label="Añadir figura">{% include 'personas/icono_accion.html' with icono='anadir' only %}</summary>
+    <form method="post">{% csrf_token %}{{ nueva.as_p }}
+      <button class="boton boton-icono" name="nueva_figura" value="1" title="Guardar figura" aria-label="Guardar figura">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+    </form>
+  </details>
   {% if pendientes %}
     <details>
       <summary>Ayudantes doctores pendientes de clasificar ({{ pendientes|length }} periodos)</summary>
@@ -16,36 +21,34 @@
       {% endfor %}</ul>
     </details>
   {% endif %}
-  <div class="tabla-scroll"><table>
-    <thead><tr><th>Figura</th><th>Máximo</th><th>Desde el tercer año</th><th>Acción</th></tr></thead>
+  <div class="tabla-scroll"><table aria-label="Figuras de profesorado">
+    <thead><tr>
+      <th scope="col">Figura</th><th scope="col">Máximo global de docencia (h/semana)</th>
+      <th scope="col">Máximo tras 24 meses (h/semana)</th><th scope="col">Tutorías (h/semana)</th><th scope="col">Acciones</th>
+    </tr></thead>
     <tbody>{% for f in figuras %}
-      <tr><th scope="row">{{ f }}</th>
-        <td><input aria-label="Máximo de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="maximo" value="{{ f.maximo|unlocalize }}" required></td>
-        <td><input aria-label="Desde el tercer año de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="tras_dos" value="{{ f.tras_dos|default_if_none:''|unlocalize }}"></td>
-        <td><form class="accion-tabla" id="f{{ f.pk }}" method="post">{% csrf_token %}<button class="boton boton-icono" name="figura" value="{{ f.pk }}" title="Guardar" aria-label="Guardar máximo de {{ f }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button></form></td></tr>
-    {% endfor %}</tbody>
+      <tr>
+        <th scope="row"><a href="{% url 'editar_valor' 'categorias' f.pk %}" title="Editar nombre de la figura">{{ f }}</a></th>
+        {% if f.nombre == sin_regimen %}
+          <td colspan="2">Pendiente de clasificar como LOU o LOSU</td>
+        {% else %}
+          <td><input aria-label="Máximo global de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="maximo" value="{{ f.maximo|unlocalize }}" required></td>
+          <td><input aria-label="Máximo tras 24 meses de {{ f }}" form="f{{ f.pk }}" type="number" step=".01" min="0" name="tras_dos" value="{{ f.tras_dos|default_if_none:''|unlocalize }}"></td>
+        {% endif %}
+        <td><input aria-label="Tutorías previstas de {{ f }}" form="f{{ f.pk }}" type="number" min="0" max="168" name="tutorias" value="{{ f.horas_tutorias }}" required></td>
+        <td><form class="accion-tabla acciones-en-linea" id="f{{ f.pk }}" method="post">{% csrf_token %}
+          <button class="boton boton-icono" name="figura" value="{{ f.pk }}" title="Guardar" aria-label="Guardar {{ f }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
+          <button class="boton boton-icono peligro" name="borrar_figura" value="{{ f.pk }}" title="Eliminar figura" aria-label="Eliminar {{ f }}" formnovalidate>{% include 'personas/icono_accion.html' with icono='borrar' only %}</button>
+        </form></td>
+      </tr>
+    {% empty %}<tr><td colspan="5">No hay figuras de profesorado.</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
-<section class="panel listado historial capacidad" id="tutorias">
-  <div class="titulo-seccion">
-    <h2 tabindex="0" data-detalle-catalogo="Horas semanales por categoría profesional para todos los cursos. Cambiar la previsión no modifica los horarios registrados.">Tutorías previstas · h/semana</h2>
-  </div>
-  <div class="tabla-scroll"><table>
-    <thead><tr><th>Categoría profesional</th><th>Horas previstas</th><th>Acción</th></tr></thead>
-    <tbody>{% for f in categorias %}
-      <tr><th scope="row">{{ f }}</th>
-        <td><input aria-label="Tutorías previstas de {{ f }}" form="t{{ f.pk }}" type="number" min="0" max="168" name="tutorias" value="{{ f.horas_tutorias }}" required></td>
-        <td><form class="accion-tabla" id="t{{ f.pk }}" method="post">{% csrf_token %}
-          <button class="boton boton-icono" name="categoria" value="{{ f.pk }}" title="Guardar" aria-label="Guardar tutorías de {{ f }}">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>
-        </form></td></tr>
-    {% endfor %}</tbody>
-  </table></div>
-</section>
-<section class="panel listado historial capacidad" id="reducciones">
+<section class="panel listado historial capacidad con-alta" id="reducciones">
   <div class="titulo-seccion">
     <h2 tabindex="0" data-detalle-catalogo="Registra en la ficha solo fechas elegibles. Los PIE cuentan durante la ejecución y la participación exige financiación externa. Las prácticas externas deben ser oficiales y tener al menos 15 alumnos.">Reducciones por cargo · h/semana</h2>
   </div>
-  <details class="alta-cargo"{% if nuevo.is_bound %} open{% endif %}>
+  <details class="alta-capacidad"{% if nuevo.is_bound %} open{% endif %}>
     <summary class="boton boton-icono" title="Añadir cargo" aria-label="Añadir cargo">{% include 'personas/icono_accion.html' with icono='anadir' only %}</summary>
     <form method="post">{% csrf_token %}{{ nuevo.as_p }}
       <button class="boton boton-icono" title="Guardar cargo" aria-label="Guardar cargo">{% include 'personas/icono_accion.html' with icono='guardar' only %}</button>

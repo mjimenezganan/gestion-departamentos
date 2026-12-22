@@ -9,10 +9,11 @@ from django.db.models import Count, F
 
 from . import models as m
 from .apiupm import ErrorApiUPM, validar_endpoint
-from .copias import (ErrorCopia, REDUCCIONES_V23, PERMISOS_ANUALES_ANTERIORES, PERMISOS_API_ANTERIORES, PERMISOS_AUTORIZACIONES, UMBRALES_GRUPOS,
+from .copias import (ADSCRIPCIONES, CATALOGOS_PERSONAL, ErrorCopia, REDUCCIONES_V23, PERMISOS_ANUALES_ANTERIORES, PERMISOS_API_ANTERIORES, PERMISOS_AUTORIZACIONES, UMBRALES_GRUPOS,
                      auditoria_general, prefijo)
 from .cursos import borrar_datos_curso
 from .fases_por_defecto import FASES_POR_DEFECTO
+from .mead_catalogo import nombre_figura
 from .seguridad import auditar
 
 
@@ -92,42 +93,54 @@ def cargar_catalogo(modelo, filas, *, retirar=True):
                 raise ErrorCopia("La copia contiene una dirección de ApiUPM que la aplicación no admite.") from error
     if retirar:
         modelo.objects.exclude(**{f"{clave}__in": claves}).delete()
-    if modelo is m.FaseCurso:
-        if m.FaseCurso.EDICION_INICIAL not in claves:
-            raise ErrorCopia("Falta la fase inicial del curso.")
-        nombres = {fila["codigo"]: fila["nombre"] for fila in valores}
-        for fase in modelo.objects.all():
-            if fase.nombre != nombres[fase.pk]:
-                modelo.objects.filter(pk=fase.pk).update(nombre=uuid4().hex)
+    if modelo is m.FaseCurso and m.FaseCurso.EDICION_INICIAL not in claves:
+        raise ErrorCopia("Falta la fase inicial del curso.")
+    if modelo is m.FaseCurso or modelo in CATALOGOS_PERSONAL.values():
+        # Permite restaurar dos nombres únicos intercambiados.
+        nombres = {fila[clave]: fila["nombre"] for fila in valores}
+        for valor in modelo.objects.all():
+            if valor.nombre != nombres.get(valor.pk):
+                modelo.objects.filter(pk=valor.pk).update(nombre=uuid4().hex)
     for fila in valores:
         filtro = {clave: fila.pop(clave)}
         modelo.objects.update_or_create(**filtro, defaults=fila)
 
 
 def categorias_de_copia(filas):
-    ids, nombres = set(), set()
+    ids, nombres, figuras = set(), set(), {}
     for fila in filas:
         datos = preparar(m.Categoria, fila, {})
         datos.setdefault("tutorias", None)
         ids.add(datos["id"])
         nombres.add(datos["nombre"])
-        m.Categoria.objects.update_or_create(nombre=datos["nombre"], defaults={
-            k: v for k, v in datos.items() if k in ("maximo", "tras_dos", "tutorias")})
+        nombre = nombre_figura(datos["nombre"])
+        # En copias con ambas denominaciones prevalecen los valores de la corta.
+        if nombre not in figuras or nombre == datos["nombre"]:
+            figuras[nombre] = datos
     if len(ids) != len(filas) or len(nombres) != len(filas):
         raise ErrorCopia("Hay categorías repetidas en la copia.")
-    return nombres
+    for nombre, datos in figuras.items():
+        m.Categoria.objects.update_or_create(nombre=nombre, defaults={
+            k: v for k, v in datos.items() if k in ("maximo", "tras_dos", "tutorias")})
+    return set(figuras)
 
 
 def restaurar_personal(filas, mapas, figuras):
     if len({fila["email"] for fila in filas}) != len(filas):
         raise ErrorCopia("Hay correos repetidos en la copia.")
     categorias = dict(m.Categoria.objects.values_list("nombre", "pk"))
+    adscripciones = {modelo: dict(modelo.objects.values_list("nombre", "pk")) for modelo in CATALOGOS_PERSONAL.values()}
     m.PeriodoCategoria.objects.all().delete()
     if m.Persona.objects.filter(cuenta_administrativa=True, email__in=[fila["email"] for fila in filas]).exists():
         raise ErrorCopia("Un correo de la copia pertenece a una cuenta administrativa independiente.")
     m.Persona.objects.filter(cuenta_administrativa=False).exclude(email__in=[fila["email"] for fila in filas]).delete()
     for fila in filas:
         datos = preparar(m.Persona, fila, mapas)
+        for campo in ADSCRIPCIONES:
+            if campo in fila:
+                modelo = m.Persona._meta.get_field(campo).related_model
+                nombre = fila[campo]
+                datos[campo + "_id"] = None if nombre is None else referencia(adscripciones[modelo], nombre, modelo)
         email = datos.pop("email")
         persona, _ = m.Persona.objects.update_or_create(
             email=email, defaults=datos, create_defaults={
@@ -143,7 +156,7 @@ def restaurar_personal(filas, mapas, figuras):
     mapas = mapas_vigentes()
     for fila in figuras:
         periodo = m.PeriodoCategoria(**preparar(m.PeriodoCategoria, fila, mapas, sin_pk=True),
-                                     categoria_id=referencia(categorias, fila["categoria"], m.Categoria))
+                                     categoria_id=referencia(categorias, nombre_figura(fila["categoria"]), m.Categoria))
         periodo.clean()
         periodo.save()
 
@@ -189,6 +202,9 @@ def restaurar_comunes(personal, admin, figuras):
     if admin is not None:
         m.Nombramiento.objects.all().delete()
         categorias = categorias_de_copia(admin["categorias"])
+        for clave, modelo in CATALOGOS_PERSONAL.items():
+            if clave in admin:
+                cargar_catalogo(modelo, admin[clave], retirar=False)
         if "campus_upm" in admin:
             cargar_catalogo(m.CampusUPM, admin["campus_upm"], retirar=False)
         if "escuelas_upm" in admin:
@@ -205,6 +221,9 @@ def restaurar_comunes(personal, admin, figuras):
     mapas = mapas_vigentes()
     if admin is not None:
         m.Categoria.objects.exclude(nombre__in=categorias).delete()
+        for clave, modelo in CATALOGOS_PERSONAL.items():
+            if clave in admin:
+                modelo.objects.exclude(pk__in=[fila["id"] for fila in admin[clave]]).delete()
         m.Area.objects.exclude(codigo__in=[fila["codigo"] for fila in admin["areas"]]).delete()
         restaurar_autorizaciones(admin, mapas)
         for fila in admin.get("nombramientos", []):

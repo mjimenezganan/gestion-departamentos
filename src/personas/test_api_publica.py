@@ -32,7 +32,7 @@ class APIPublica(TestCase):
         self.assertIn("no-store", respuesta.headers["Cache-Control"])
         self.assertEqual(respuesta.json()["curso"], "202728")
         self.assertEqual([fila["id"] for fila in respuesta.json()["profesores"]],
-                         ["direccion.pruebas", self.profesor, "secretaria.pruebas"])
+                         ["direccion.pruebas", self.profesor, "predoctoral.pruebas", "secretaria.pruebas"])
         profesor = self.consultar("profesor", self.profesor).json()["profesor"]
         self.assertEqual(set(profesor), {"id", "nombre", "apellidos", "tutorias"})
         self.assertEqual(profesor["tutorias"], [
@@ -59,7 +59,8 @@ class APIPublica(TestCase):
         ):
             Asignatura.objects.create(titulacion=plan, codigo=codigo, nombre=codigo, **opciones)
         fichas = self.consultar("asignaturas").json()["asignaturas"]
-        self.assertEqual({ficha["id"] for ficha in fichas}, {"10DE:DE101", "10DE:DE103", "10DP:DE101", self.pars, "09DE:DE301"})
+        self.assertEqual({ficha["id"] for ficha in fichas}, {"10DE:DE101", "10DE:DE103", "10DE:DE401",
+                                                           "10DP:DE101", self.pars, "09DE:DE301"})
         ficha = self.consultar("asignatura", self.redes).json()["asignatura"]
         self.assertEqual((ficha["ects"], ficha["curso_plan"], ficha["titulacion"]["id"]), (6, "3", "10DE"))
         self.assertEqual(self.consultar("asignatura", "10DE:SIN-REPORTE").status_code, 404)
@@ -74,18 +75,19 @@ class APIPublica(TestCase):
         grupo = FusionDeClase.objects.get(origen__curso=self.curso).origen
         plan = Titulacion.objects.get(curso=self.curso, codigo="10DE")
         compartida = Asignatura.objects.create(
-            titulacion=plan, codigo="DE401", nombre="Asignatura fusionada",
+            titulacion=plan, codigo="DE499", nombre="Asignatura fusionada",
             imparticion={"1S": [{"codigo_grupo": "G"}]},
         )
         MatriculaEnClase.objects.create(clase=grupo, asignatura=compartida, periodo="1S", codigo="G")
         fichas = self.consultar("asignaturas_de_profesor", "secretaria.pruebas").json()["asignaturas"]
-        self.assertEqual({ficha["id"] for ficha in fichas}, {self.redes, self.pars, "10DE:DE401", "09DE:DE301"})
-        profesores = self.consultar("profesores_de_asignatura", "10DE:DE401").json()["profesores"]
+        self.assertEqual({ficha["id"] for ficha in fichas}, {self.redes, self.pars, "10DE:DE401", "10DE:DE499", "09DE:DE301"})
+        profesores = self.consultar("profesores_de_asignatura", "10DE:DE499").json()["profesores"]
         self.assertEqual({p["id"] for p in profesores}, {self.profesor, "secretaria.pruebas"})
-        self.assertEqual(self.consultar("profesores_de_titulacion", "10DE").json()["profesores"], profesores)
-        self.assertEqual(self.consultar("profesores_de_titulaciones", titulacion="10DE").json()["profesores"], profesores)
+        titulacion = self.consultar("profesores_de_titulacion", "10DE").json()["profesores"]
+        self.assertEqual({p["id"] for p in titulacion}, {self.profesor, "secretaria.pruebas", "direccion.pruebas"})
+        self.assertEqual(self.consultar("profesores_de_titulaciones", titulacion="10DE").json()["profesores"], titulacion)
         Asignatura.objects.filter(pk=compartida.pk).update(imparticion={"1S": [{"codigo_grupo": "G", "excluido": True}]})
-        self.assertEqual(self.consultar("profesores_de_asignatura", "10DE:DE401").json()["profesores"], [])
+        self.assertEqual(self.consultar("profesores_de_asignatura", "10DE:DE499").json()["profesores"], [])
 
     def test_permiso_unico_editable_en_todas_las_fases_y_reservado_a_direccion(self):
         fases = dict(FaseCurso.objects.values_list("codigo", "publicar_api"))

@@ -12,6 +12,9 @@
     {% if persona.categoria %}<dt>Categoría</dt><dd>{{ persona.categoria }}</dd>{% endif %}
     {% if persona.colectivo == 'pdi' %}
       <dt>Despacho</dt><dd>{{ persona.despacho|default:"—" }}</dd>
+      <dt>Unidad docente</dt><dd>{{ persona.unidad_docente|default:"—" }}</dd>
+      <dt>Grupo</dt><dd>{{ persona.grupo|default:"—" }}</dd>
+      <dt>Unidad de gasto</dt><dd>{{ persona.unidad_gasto|default:"—" }}</dd>
       <dt>Horas semanales de tutorías</dt><dd>{{ persona.horas_tutorias }} h</dd>
     {% endif %}
     {% if persona.area %}<dt>Área de conocimiento</dt><dd>{{ persona.area }}</dd>{% endif %}

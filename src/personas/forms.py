@@ -30,9 +30,12 @@ class AccesoLocal(forms.Form):
 
 
 class PersonaForm(forms.ModelForm):
+    campos_profesorado = ("area", "despacho", "unidad_docente", "grupo", "unidad_gasto")
+
     class Meta:
         model = Persona
-        fields = ["first_name", "last_name", "email", "despacho", "colectivo", "area", "is_active"]
+        fields = ["first_name", "last_name", "email", "despacho", "colectivo", "area",
+                  "unidad_docente", "grupo", "unidad_gasto", "is_active"]
         labels = {"is_active": "Acceso habilitado", "area": "Área de conocimiento"}
 
     def __init__(self, *args, curso, **kwargs):
@@ -51,7 +54,7 @@ class PersonaForm(forms.ModelForm):
     def clean(self):
         datos = super().clean()
         if datos.get("colectivo") == Persona.Colectivo.PTGAS:
-            datos.update(area=None, despacho="")
+            datos.update(area=None, despacho="", unidad_docente=None, grupo=None, unidad_gasto=None)
         return datos
 
 

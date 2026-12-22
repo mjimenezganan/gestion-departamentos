@@ -6,6 +6,8 @@ from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
+from .mead_catalogo import nombre_figura
+
 
 class Area(models.Model):
     codigo = models.CharField(max_length=3, primary_key=True)
@@ -15,16 +17,42 @@ class Area(models.Model):
         return f"{self.codigo} · {self.nombre}"
 
 
+class ValorDepartamento(models.Model):
+    nombre = models.CharField("Nombre", max_length=120, unique=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class UnidadDocente(ValorDepartamento):
+    pass
+
+
+class GrupoDepartamento(ValorDepartamento):
+    pass
+
+
+class UnidadGasto(ValorDepartamento):
+    pass
+
+
 class Categoria(models.Model):
     tutorias = models.PositiveSmallIntegerField("Tutorías semanales", null=True, blank=True)
+
+    def clean(self):
+        self.nombre = nombre_figura(self.nombre)
 
     @property
     def horas_tutorias(self):
         if self.tutorias is not None:
             return self.tutorias
-        nombre = " ".join(self.nombre.upper().split()).rstrip(".")
+        nombre = " ".join(nombre_figura(self.nombre).upper().split()).rstrip(".")
         if nombre.startswith("L.D. PREDOCT") or nombre in {
-            "L.D. AYUDANTE", "AYUDANTE", "PREDOCTORAL", "PREDOCTORAL DE INICIO A LA CARRERA DOCENTE",
+            "L.D. AYUDANTE", "AYUDANTE", "PREDOCTORAL",
         }:
             return 4
         return 6
@@ -69,6 +97,9 @@ class Persona(AbstractUser):
     last_name = models.CharField("apellidos", max_length=150)
     colectivo = models.CharField(max_length=5, choices=Colectivo, default=Colectivo.PROFESORADO)
     area = models.ForeignKey(Area, null=True, blank=True, on_delete=models.PROTECT)
+    unidad_docente = models.ForeignKey(UnidadDocente, verbose_name="Unidad docente", null=True, blank=True, on_delete=models.PROTECT)
+    grupo = models.ForeignKey(GrupoDepartamento, verbose_name="Grupo", null=True, blank=True, on_delete=models.PROTECT)
+    unidad_gasto = models.ForeignKey(UnidadGasto, verbose_name="Unidad de gasto", null=True, blank=True, on_delete=models.PROTECT)
     despacho = models.CharField("Despacho", max_length=80, blank=True)
     cuenta_administrativa = models.BooleanField(default=False, editable=False)
     ptgas_autorizado = models.BooleanField(default=False)

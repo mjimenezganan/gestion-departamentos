@@ -1,14 +1,17 @@
 from datetime import date
 from decimal import Decimal
+from importlib import import_module
 from io import StringIO
 
+from django.apps import apps
 from django.conf import settings
+from django.db import connection
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 
 from .dedicacion import dedicacion, horas_tft
-from .mead_catalogo import AYUDANTE_DOCTOR, maximos_iniciales
+from .mead_catalogo import AYUDANTE_DOCTOR, PREDOCTORAL, PREDOCTORAL_ANTERIOR, maximos_iniciales
 from .models import Cargo, Categoria, ConfiguracionGeneral, Curso, Nombramiento, PeriodoCategoria, Persona, Trabajo
 
 
@@ -55,12 +58,77 @@ class PruebasMEAD(TestCase):
                 self.assertEqual(figura.maximo, 2)
         self.assertEqual(Categoria(nombre=AYUDANTE_DOCTOR + " (LOSU)").horas_tutorias, 6)
 
+    def test_fusion_predoctorales_conserva_contratos_y_configuracion(self):
+        unificar = import_module("personas.migrations.0041_unificar_predoctorales").unificar
+        corta = Categoria.objects.get(nombre=PREDOCTORAL)
+        corta.tutorias = 3
+        corta.save()
+        larga = Categoria.objects.create(nombre=PREDOCTORAL_ANTERIOR, maximo=2)
+        periodo = self.docente.periodocategoria_set.get()
+        PeriodoCategoria.objects.filter(pk=periodo.pk).update(categoria=larga, fin=date(2023, 8, 31))
+        actual = PeriodoCategoria.objects.create(persona=self.docente, categoria=larga, inicio=date(2023, 9, 1))
+        unificar(apps, connection.schema_editor())
+        self.assertFalse(Categoria.objects.filter(pk=larga.pk).exists())
+        periodo.refresh_from_db()
+        actual.refresh_from_db()
+        self.assertEqual((periodo.categoria_id, periodo.fin), (corta.pk, date(2023, 8, 31)))
+        self.assertEqual((actual.categoria_id, actual.categoria.tutorias), (corta.pk, 3))
+        corta.nombre = PREDOCTORAL_ANTERIOR
+        corta.save()
+        unificar(apps, connection.schema_editor())
+        self.assertEqual(Categoria.objects.get(nombre=PREDOCTORAL).pk, corta.pk)
+
+    def test_copia_con_ambas_figuras_predoctorales(self):
+        from .restauracion import categorias_de_copia
+        antigua = {"id": 11, "nombre": PREDOCTORAL_ANTERIOR, "maximo": 2, "tutorias": 6}
+        corta = {**antigua, "id": 5, "nombre": PREDOCTORAL, "tutorias": 3}
+        for filas, horas in (([antigua], 6), ([antigua, corta], 3), ([corta, antigua], 3)):
+            self.assertEqual(categorias_de_copia(filas), {PREDOCTORAL})
+            self.assertEqual(Categoria.objects.get(nombre=PREDOCTORAL).tutorias, horas)
+            self.assertFalse(Categoria.objects.filter(nombre=PREDOCTORAL_ANTERIOR).exists())
+
+    def test_alta_edicion_y_borrado_de_figura(self):
+        url = reverse("capacidad")
+        volver = url + "#figuras"
+        alta = {"nueva_figura": "1", "nombre": "Profesora visitante"}
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.post(url, alta).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.post(url, alta), volver)
+        figura = Categoria.objects.get(nombre=alta["nombre"])
+        self.assertEqual((figura.maximo, figura.horas_tutorias), (8, 6))
+        self.assertEqual(self.client.post(url, {**alta, "nombre": PREDOCTORAL_ANTERIOR}).status_code, 200)
+        self.assertFalse(Categoria.objects.filter(nombre=PREDOCTORAL_ANTERIOR).exists())
+        datos = {"figura": figura.pk, "maximo": "6.5", "tras_dos": "8", "tutorias": "4"}
+        self.assertRedirects(self.client.post(url, datos), volver)
+        self.assertEqual(self.client.post(url, {**datos, "maximo": "7", "tutorias": "-1"}).status_code, 200)
+        figura.refresh_from_db()
+        self.assertEqual((figura.maximo, figura.tras_dos, figura.tutorias), (Decimal("6.5"), 8, 4))
+        borrar = {"borrar_figura": figura.pk}
+        self.assertContains(self.client.post(url, borrar), "Eliminar figura de profesorado")
+        self.assertTrue(Categoria.objects.filter(pk=figura.pk).exists())
+        self.assertRedirects(self.client.post(url, {**borrar, "confirmar": "1"}), volver)
+        self.assertFalse(Categoria.objects.filter(pk=figura.pk).exists())
+
+    def test_figura_con_contrato_historico_protegida(self):
+        periodo = self.docente.periodocategoria_set.get()
+        periodo.fin = date(2020, 8, 31)
+        periodo.save()
+        datos = {"borrar_figura": periodo.categoria_id, "confirmar": "1"}
+        self.client.force_login(self.docente)
+        self.assertEqual(self.client.post(reverse("capacidad"), datos).status_code, 403)
+        self.client.force_login(self.admin)
+        pagina = self.client.post(reverse("capacidad"), datos, follow=True)
+        self.assertContains(pagina, "contratos actuales o históricos")
+        periodo.refresh_from_db()
+        self.assertEqual(periodo.categoria_id, datos["borrar_figura"])
+
     def test_configurar(self):
         url = reverse("capacidad")
         self.client.force_login(self.docente)
         self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(url), "Desde el tercer año")
+        self.assertContains(self.client.get(url), "Máximo tras 24 meses")
         self.assertRedirects(self.client.post(url, dict(codigo="nuevo", nombre="Nuevo", reduccion=2, limite=1)), url)
         self.assertEqual(Cargo.objects.get(pk="nuevo").limite, 1)
 
@@ -159,6 +227,9 @@ class PruebasMEAD(TestCase):
         self.entrar(self.admin)
         enlace = reverse("periodo", args=[self.docente.pk, "figura", figura.pk])
         self.assertContains(self.client.get(reverse("capacidad")), enlace)
+        self.client.post(reverse("capacidad"), {"figura": pendiente.pk, "tutorias": "5", "maximo": "25"})
+        pendiente.refresh_from_db()
+        self.assertEqual((pendiente.maximo, pendiente.tutorias), (8, 5))
         categoria = Categoria.objects.get(nombre=AYUDANTE_DOCTOR + " (LOSU)")
         self.assertEqual(self.client.post(enlace, {"categoria": categoria.pk}).status_code, 302)
         self.assertEqual(self.ficha()["capacidad"], 6)
@@ -402,6 +473,7 @@ class PruebasMEAD(TestCase):
         self.entrar(self.admin)
         respuesta = self.client.get(reverse("editar", args=[self.docente.pk]))
         self.assertEqual(list(respuesta.context["form"].fields),
-                         ["first_name", "last_name", "email", "despacho", "colectivo", "area", "is_active"])
+                         ["first_name", "last_name", "email", "despacho", "colectivo", "area",
+                          "unidad_docente", "grupo", "unidad_gasto", "is_active"])
         acciones = respuesta.content.decode().split('class="acciones-en-linea acciones-persona"')[1].split("</div>")[0]
         self.assertLess(acciones.index("Guardar ficha"), acciones.index("Eliminar cuenta y datos"))

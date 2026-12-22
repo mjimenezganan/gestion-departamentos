@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from personas.forms import correo_upm
-from personas.mead_catalogo import maximos_iniciales
+from personas.mead_catalogo import maximos_iniciales, nombre_figura
 from personas.models import Area, Auditoria, Cargo, Nombramiento, PeriodoCategoria, Categoria, Curso, DocenteCurso, Persona, Responsabilidad
 from personas.seguridad import auditar, bloquear_responsabilidades
 
@@ -52,9 +52,10 @@ class Command(BaseCommand):
                 email = correo_upm(registro["emailUpm"])
                 categoria = None
                 if registro.get("categoria"):
-                    maximo, tras_dos = maximos_iniciales(registro["categoria"])
+                    nombre = nombre_figura(registro["categoria"])
+                    maximo, tras_dos = maximos_iniciales(nombre)
                     categoria, _ = Categoria.objects.get_or_create(
-                        nombre=registro["categoria"], defaults={"maximo": maximo, "tras_dos": tras_dos})
+                        nombre=nombre, defaults={"maximo": maximo, "tras_dos": tras_dos})
                 coincidencias = list(Persona.objects.select_for_update().filter(Q(email=email) | Q(username=email))[:2])
                 if len(coincidencias) > 1:
                     raise CommandError(f"El correo y el usuario de la ficha {registro['nombreCompleto']} coinciden con cuentas distintas.")

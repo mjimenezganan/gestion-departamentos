@@ -1,5 +1,24 @@
 # Historial de cambios
 
+## 0.2.2 — 22 de diciembre de 2026
+
+### Profesorado y capacidad docente
+
+- **Figuras de profesorado** reúne el máximo semanal de docencia, el máximo opcional tras 24 meses de contrato y las tutorías previstas. Cada fila permite guardar los tres valores juntos. Administración puede añadir figuras y eliminar las que no tengan contratos asociados.
+- Los contratos predoctorales actuales e históricos se unifican en **L.D. PREDOCT. INI. CARRERA DOC**. Si existen ambas figuras, se conserva la configuración de la corta. Las importaciones y restauraciones reconocen la denominación anterior.
+- En **Administración → Valores de formularios** se gestionan las unidades docentes, los grupos y las unidades de gasto. En **Personal del Departamento → Datos básicos** se puede elegir un valor de cada lista por profesor. Las fichas existentes quedan sin asignar hasta que se editen.
+
+### Instalación y pruebas
+
+- El asistente permite elegir correos libres para dos cuentas administrativas independientes. Al reanudar la instalación ofrece las cuentas que faltan. Al actualizar conserva las cuentas y omite las preguntas sobre sus credenciales. El resumen de instalación indica cómo completar los datos del Departamento y gestionar usuarios y accesos.
+- La [copia de prueba y su generador](https://github.com/mjimenezganan/gestion-departamentos/tree/v0.2.2/examples) incluyen tres cursos con TFT del curso seleccionado, tesis, PIE, tutorías históricas, adscripciones, asignaturas de otros departamentos y docencia en otro campus. Restaura la copia ficticia solo en una instancia de pruebas.
+
+### Actualización desde 0.2.1
+
+1. Guarda una copia de la base de datos antes de actualizar. Descarga el [asistente de esta versión](https://github.com/mjimenezganan/gestion-departamentos/blob/v0.2.2/src/operacion/instalar-servidor.sh), elige **Actualizar a una release** e indica **0.2.2**.
+2. El asistente aplica las migraciones `0041_unificar_predoctorales` y `0042_unidades_y_grupos`. Revisa la figura predoctoral y los valores iniciales de las tres listas.
+3. Las nuevas copias usan el formato **27**. Se mantiene la lectura de copias anteriores. Para restaurar la nueva copia de prueba, actualiza primero la aplicación.
+
 ## 0.2.1 — 22 de diciembre de 2026
 
 - **Capacidad docente** permite ajustar las tutorías semanales por categoría profesional. Ayudantes y predoctorales parten de 4 horas semanales de tutoría y el resto de 6. Se respetan los valores personalizados y los horarios ya registrados. El máximo de docencia predoctoral se mantiene en 2 horas. Las tablas muestran las ayudas sobre sus títulos y los iconos para gestionar categorías y añadir cargos.
