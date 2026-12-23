@@ -1211,14 +1211,28 @@ class AccesoYAdministracion(TestCase):
         self.assertEqual(materia.responsabilidades_externas, {"D520": "100"})
         self.assertEqual(otra.responsabilidad, 75)
         ruta = reverse("trasladar_valores_catalogo", args=["ignoradas"])
-        self.assertRedirects(self.client.post(ruta, {"anterior": 2025, "destino": 2026, "confirmar": "1"}),
-                             reverse("catalogo_docente_tipo", args=["titulaciones"]))
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        datos = {"anterior": 2025, "destino": 2026}
+        self.assertContains(self.client.post(ruta, datos), "Confirmar")
+        with CaptureQueriesContext(connection) as consultas:
+            respuesta = self.client.post(ruta, {**datos, "confirmar": "1"})
+        actualizacion, = [q["sql"] for q in consultas if q["sql"].startswith("UPDATE") and "personas_titulacion" in q["sql"]]
+        self.assertNotIn("SELECT", actualizacion.upper())
+        self.assertRedirects(respuesta, reverse("catalogo_docente_tipo", args=["titulaciones"]))
+        self.assertContains(self.client.post(ruta, datos, follow=True), "Ya ignoradas: 1")
         destino.refresh_from_db()
         self.assertTrue(destino.ignorada)
         self.assertNotContains(self.client.get(reverse("catalogo_docente")), materia.nombre)
         editar = reverse("editar_catalogo_docente", args=["titulaciones", destino.pk])
         self.client.post(editar, {"accion": "incorporar", "confirmar": "1"})
         self.assertContains(self.client.get(reverse("catalogo_docente")), materia.nombre)
+
+    def importar_catalogo_anterior(self):
+        ruta = reverse("importar_catalogo", args=["curso"])
+        version = self.client.get(ruta).context["form"].initial["version"]
+        self.assertRedirects(self.client.post(ruta, {"anterior": 2026, "version": version}),
+                             reverse("catalogo_docente"))
 
     def test_copia_inicial_y_transicion_delegada(self):
         titulo = Titulacion.objects.create(curso_id=2026, codigo="10II", acronimo="GII", nombre="Grado")
@@ -1227,6 +1241,11 @@ class AccesoYAdministracion(TestCase):
                                 titulacion="10II", coordinador=DocenteCurso.objects.get(curso_id=2026, persona=self.docente))
         self.client.force_login(self.ptgas)
         self.client.post(reverse("nuevo_curso"), {"inicio": 2027})
+        self.assertFalse(Titulacion.objects.filter(curso_id=2027).exists())
+        self.assertFalse(Asignatura.objects.filter(titulacion__curso_id=2027).exists())
+        self.assertFalse(Tribunal.objects.filter(curso_id=2027).exists())
+        self.assertFalse(Curso.objects.get(pk=2027).tribunales_preparados)
+        self.importar_catalogo_anterior()
         self.assertTrue(Tribunal.objects.filter(curso_id=2027).exists())
         avance = reverse("cambiar_fase", args=[FaseCurso.DEFINICION_COORDINADORES])
         self.assertContains(self.client.get(reverse("inicio")), 'aria-current="step"')
@@ -1298,6 +1317,7 @@ class AccesoYAdministracion(TestCase):
                                 coordinador=DocenteCurso.objects.get(curso=anterior, persona=self.docente))
         self.client.force_login(self.director)
         self.client.post(reverse("nuevo_curso"), {"inicio": 2027})
+        self.importar_catalogo_anterior()
         actual = Curso.objects.get(pk=2027)
         ficha_actual = Asignatura.objects.get(titulacion__curso=actual)
         director = DocenteCurso.objects.get(curso=actual, persona=self.director)
@@ -1971,6 +1991,51 @@ class AccesoYAdministracion(TestCase):
         Curso.objects.filter(pk=anterior.pk).update(fase_id=FaseCurso.EDICION_INICIAL)
         self.assertEqual(self.client.get(ruta, parametros).status_code, 403)
 
+    def test_importar_reportes_detenidos_por_plan_y_asignatura(self):
+        primera, segunda, anual, *_ = self.preparar_asignaturas_autorizaciones()
+        anterior = Curso.objects.create(inicio=2025)
+        plan = Titulacion.objects.create(curso=anterior, codigo=primera.titulacion.codigo, nombre="Grado")
+        otro = Titulacion.objects.create(curso=anterior, codigo="OTRO", nombre="Otro")
+        for titulo, codigo in ((plan, primera.codigo), (otro, segunda.codigo), (plan, "Sin destino")):
+            Asignatura.objects.create(titulacion=titulo, codigo=codigo, nombre=codigo, reporte_docencia_habilitado=False)
+        anual.reporte_docencia_habilitado = False
+        anual.save()
+        clase = GrupoClase.objects.create(curso_id=2026, periodo="1S")
+        MatriculaEnClase.objects.create(clase=clase, asignatura=primera, periodo="1S", codigo="1")
+        docente = DocenteCurso.objects.get(curso_id=2026, persona=self.docente)
+        hora = HorasDeClase.objects.create(clase=clase, docente=docente, horas=30)
+        ruta = reverse("importar_reportes") + "?semestre=2S"
+        volver = reverse("carga_docente") + "?semestre=2S"
+        datos = {"anterior": 2025, "destino": 2026}
+        self.client.force_login(self.docente)
+        self.assertNotContains(self.client.get(volver), "Importar reportes detenidos")
+        self.assertEqual(self.client.post(ruta, datos).status_code, 403)
+        self.client.force_login(self.ptgas)
+        self.assertContains(self.client.get(volver), ruta)
+        self.assertEqual(self.client.post(ruta, dict(datos, destino=2025)).status_code, 403)
+        vista = self.client.post(ruta, datos)
+        self.assertEqual(vista.context["cambios"], [primera])
+        primera.refresh_from_db()
+        self.assertTrue(primera.reporte_docencia_habilitado)
+        primera.nombre = "Nombre revisado"
+        primera.save()
+        revisar = self.client.post(ruta, dict(datos, revision=vista.context["revision"]))
+        self.assertContains(revisar, "Han cambiado los datos")
+        self.assertRedirects(self.client.post(ruta, dict(datos, revision=revisar.context["revision"])), volver)
+        primera.refresh_from_db()
+        segunda.refresh_from_db()
+        anual.refresh_from_db()
+        hora.refresh_from_db()
+        self.assertEqual(hora.horas, 30)
+        self.assertFalse(primera.reporte_docencia_habilitado)
+        self.assertTrue(segunda.reporte_docencia_habilitado)
+        self.assertFalse(anual.reporte_docencia_habilitado)
+        self.assertContains(self.client.post(ruta, datos, follow=True), "No hay reportes nuevos")
+        self.assertEqual(Auditoria.objects.filter(accion="cambiar_reporte_docencia", detalle__origen=str(anterior)).count(), 1)
+        Curso.objects.filter(pk=2026).update(fase_id=FaseCurso.SOLO_LECTURA)
+        self.assertNotContains(self.client.get(volver), "Importar reportes detenidos")
+        self.assertEqual(self.client.post(ruta, datos).status_code, 403)
+
     def test_deshabilitar_reporte_conserva_horas_y_cierra_su_edicion_y_exportacion(self):
         primera, *_ = self.preparar_asignaturas_autorizaciones()
         curso = primera.titulacion.curso
@@ -2321,6 +2386,7 @@ class AccesoYAdministracion(TestCase):
                                       ects=6, responsabilidad=50, coordinador_prevision=previo)
         self.client.force_login(self.director)
         self.client.post(reverse("nuevo_curso"), {"inicio": 2027})
+        self.importar_catalogo_anterior()
         destino = Curso.objects.get(pk=2027)
         titular = DocenteCurso.objects.get(curso=destino, persona=self.director)
         profesor = DocenteCurso.objects.get(curso=destino, persona=self.docente)

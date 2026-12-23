@@ -1,0 +1,23 @@
+{% extends 'personas/base.html' %}
+{% block titulo %}Revisar reportes detenidos{% endblock %}
+{% block titulo_herramienta %}<h1>Importar reportes detenidos de otro curso</h1>{% endblock %}
+{% block contenido %}
+<section class="panel listado historial">
+  <div class="titulo-seccion"><h2>{{ anterior }} → {{ curso_actual }}</h2></div>
+  <form method="post" class="acciones-listado">
+    {% csrf_token %}
+    <input type="hidden" name="anterior" value="{{ anterior.pk }}">
+    <input type="hidden" name="destino" value="{{ curso_actual.pk }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <p>Reportes que se detendrán en {{ curso_actual }}: {{ cambios|length }}. {{ resumen }}</p>
+    <ul>{% for ficha in cambios %}
+      <li>{{ ficha.titulacion.codigo }} · {{ ficha.codigo }} · {{ ficha.nombre }}</li>
+    {% endfor %}</ul>
+    <p>Se conservan las horas declaradas. Estas asignaturas quedarán fuera de la exportación a Apolo.</p>
+    <div class="acciones-en-linea">
+      <button class="boton" type="submit">Confirmar</button>
+      <a class="boton secundario" href="{{ volver }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

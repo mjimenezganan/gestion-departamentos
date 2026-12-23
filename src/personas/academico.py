@@ -17,7 +17,7 @@ from .cambios_tribunal import (ETIQUETAS, PAPELES, rechazar_solicitud, registrar
                                tipos_para, titulares, ultimas_solicitudes)
 from .comparacion_tribunales import ComparacionTribunales
 from .cursos import (acceso_carga_docente, acceso_catalogo, acceso_tribunales, asignaturas_activas, asignaturas_coordinadas, bloquear_curso, borrar_datos_curso,
-                     copiar_tribunales, exigir_curso_actual, preparar_curso, preparar_tribunales, registros_tribunales,
+                     copiar_tribunales, exigir_curso_actual, preparar_curso, registros_tribunales,
                      tribunal_incompleto, tribunales_del_curso, tribunales_proponibles,
                      tribunales_visibles, volver_a_herramienta)
 from .ediciones import avisar_edicion_interrumpida, confirmar_estado, fase_del_formulario, identificador_edicion
@@ -484,13 +484,13 @@ def editar_curso(request):
                 guardado.fase = FaseCurso.objects.first()
                 guardado.save(force_insert=True)
                 preparar_curso(guardado)
-                copiados = preparar_tribunales(guardado, actor)
-                auditar(actor, actor, "guardar_curso", curso=str(guardado), fase=guardado.fase_id, tribunales=copiados)
+                auditar(actor, actor, "guardar_curso", curso=str(guardado), fase=guardado.fase_id, tribunales=0)
         except IntegrityError:
             form.add_error("inicio", "Ya existe este curso académico.")
         else:
             request.session["curso"] = guardado.pk
-            messages.success(request, "Curso guardado.")
+            messages.success(request, "Curso creado con el catálogo vacío. En Asignaturas y Titulaciones puedes "
+                                      "copiarlo de otro curso o descargarlo de ApiUPM.")
             return redirect(volver)
     return render(request, "personas/academico_form.html", {
         "form": form, "titulo": "Nuevo curso académico", "pestana_admin": "cursos", "previsualizar_curso": True,

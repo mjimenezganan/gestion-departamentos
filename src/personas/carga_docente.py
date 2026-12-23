@@ -19,11 +19,11 @@ from .calculo_docente import (HORAS_POR_ECTS, SEMANAS, TIPOS_AUTORIZACION, clase
                               horas_alumno, horas_por_asignatura, horas_por_subgrupo, intervalo_horas_alumno, media_horas,
                               reparto_por_matricula, semanas_separadas, validar_carga)
 from .configuracion_general import configuracion_general
-from .cursos import acceso_carga_docente, asignaturas_de_carga, bloquear_curso, exigir_curso_actual
+from .cursos import acceso_carga_docente, asignaturas_activas, asignaturas_de_carga, bloquear_curso, exigir_curso_actual
 from .ediciones import avisar_edicion_interrumpida, fase_del_formulario, identificador_edicion
 from .grupos_matricula import claves_grupos_computables
 from .listados import coincide_busqueda, texto_busqueda, url_con_filtros
-from .models import Asignatura, Auditoria, DepartamentoCatalogo, DocenteCurso, EscuelaUPM, FaseCurso, FusionDeClase, GrupoClase, HorasDeClase, MatriculaEnClase, Persona, SolicitudDocente
+from .models import Asignatura, Auditoria, Curso, DepartamentoCatalogo, DocenteCurso, EscuelaUPM, FaseCurso, FusionDeClase, GrupoClase, HorasDeClase, MatriculaEnClase, Persona, SolicitudDocente
 from .seguridad import auditar, bloquear_responsabilidades
 from .views import actor_vigente, exigir_admin
 
@@ -148,6 +148,71 @@ def carga_docente(request):
         raise PermissionDenied
     return render(request, "personas/carga_docente.html",
                   seleccionar_prevision(request, curso, list(clases_del_curso(curso))))
+
+
+class ImportarReportesForm(forms.Form):
+    anterior = forms.ModelChoiceField(label="Curso de origen", queryset=Curso.objects.none())
+    destino = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, curso, **kwargs):
+        super().__init__(*args, initial={"destino": curso.pk}, **kwargs)
+        origenes = Curso.objects.filter(
+            titulacion__borrada=False, titulacion__ignorada=False,
+            titulacion__asignatura__borrada=False, titulacion__asignatura__reporte_docencia_habilitado=False,
+        ).exclude(pk=curso.pk).distinct()
+        self.fields["anterior"].queryset = origenes
+        if not origenes.exists():
+            self.fields["anterior"].help_text = "No hay otros cursos con reportes detenidos."
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def importar_reportes(request):
+    post = request.method == "POST"
+    if post:
+        bloquear_responsabilidades()
+    actor = actor_vigente(request) if post else request.user
+    exigir_admin(actor)
+    curso = bloquear_curso(request) if post else exigir_curso_actual(request)
+    if curso.fase_id == FaseCurso.SOLO_LECTURA:
+        raise PermissionDenied
+    volver = url_con_filtros(request, "carga_docente")
+    form = ImportarReportesForm(request.POST if post else None, curso=curso)
+    if form.is_valid():
+        if form.cleaned_data["destino"] != curso.pk:
+            raise PermissionDenied
+        anterior = get_object_or_404(Curso.objects.select_for_update(), pk=form.cleaned_data["anterior"].pk)
+        origen = set(asignaturas_activas(anterior).filter(reporte_docencia_habilitado=False)
+                     .values_list("titulacion__codigo", "codigo"))
+        destino = asignaturas_activas(curso).select_related("titulacion").order_by("titulacion__codigo", "codigo")
+        comunes = [f for f in destino if (f.titulacion.codigo, f.codigo) in origen]
+        cambios = [f for f in comunes if f.reporte_docencia_habilitado]
+        resumen = (f"Ya detenidos: {len(comunes) - len(cambios)}. "
+                   f"Sin coincidencia activa en destino: {len(origen) - len(comunes)}.")
+        if not cambios:
+            messages.info(request, "No hay reportes nuevos que detener. " + resumen)
+            return redirect(volver)
+        claves = [(f.pk, f.titulacion.codigo, f.codigo, f.nombre) for f in cambios]
+        revision = sha256(repr((curso.pk, curso.fase_id, anterior.pk, claves)).encode()).hexdigest()
+        if request.POST.get("revision") == revision:
+            for ficha in cambios:
+                guardar_estado_reporte(ficha, curso, actor, False, origen=str(anterior))
+            messages.success(request, f"Reportes detenidos: {len(cambios)}. " + resumen)
+            return redirect(volver)
+        if "revision" in request.POST:
+            messages.warning(request, "Han cambiado los datos. Revisa de nuevo las asignaturas.")
+        return render(request, "personas/revisar_reportes.html", {
+            "volver": volver, "anterior": anterior, "cambios": cambios, "resumen": resumen, "revision": revision,
+        })
+    return render(request, "personas/academico_form.html", {
+        "form": form, "titulo": "Importar reportes detenidos de otro curso", "volver": volver,
+        "descripcion": f"Se revisará todo el curso {curso}, con independencia de los filtros. "
+                       "Solo se detendrán los reportes que coincidan por código de titulación y asignatura. "
+                       "Se conservarán las horas y los reportes ya detenidos.",
+        "boton": "Revisar asignaturas",
+    })
 
 
 def grupos_de_asignatura(ficha, clases):

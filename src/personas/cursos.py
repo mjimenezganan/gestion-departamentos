@@ -91,6 +91,7 @@ def volver_a_herramienta(request, curso, actor):
         "editar_colaboracion": ("colaboraciones", ()),
         "nueva_colaboracion": ("colaboraciones", ()),
         "autorizaciones_asignatura": ("colaboraciones", ()),
+        "importar_reportes": ("carga_docente", ()),
         "carga_asignatura": ("carga_docente", ()),
         "carga_grupo": ("carga_docente", ()),
         "editar_comision": ("comision", ()),
@@ -135,7 +136,7 @@ def volver_tras_modo_profesor(request, curso, actor):
             return reverse("inicio")
         if vista in {"carga_asignatura", "carga_grupo"} and not asignaturas_de_carga(curso, actor).filter(pk=pk).exists():
             return ir("carga_docente")
-        if vista == "cotejo_apolo" and not actor.administra:
+        if vista in {"cotejo_apolo", "importar_reportes"} and not actor.administra:
             return ir("carga_docente")
         if vista == "editar_docente_adicional" and not actor.administra:
             return reverse("docentes_adicionales", args=["externos"])
@@ -318,13 +319,14 @@ def preparar_curso(curso):
                          departamento_upm_id=externo.departamento_upm_id)
             for externo in DocenteCurso.objects.filter(curso=anterior, tipo=DocenteCurso.Tipo.EXTERNO, activo=True)
         ])
-        crear_catalogo(curso, datos_catalogo(anterior))
     for persona in Persona.objects.filter(is_active=True, colectivo=Persona.Colectivo.PROFESORADO):
         registrar_docente(curso, persona)
 
 
 def preparar_tribunales(curso, actor):
     if curso.tribunales_preparados or not curso.fase.permite_copiar_tribunales(actor):
+        return 0
+    if not Titulacion.objects.filter(curso=curso, borrada=False).exists():
         return 0
     anterior = Curso.objects.filter(pk=curso.inicio - 1).first()
     copiados = copiar_tribunales(curso, anterior, actor)[0] if anterior else 0

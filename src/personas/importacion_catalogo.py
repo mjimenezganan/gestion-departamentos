@@ -15,7 +15,7 @@ from .apiupm import ApiUPM, ErrorApiUPM, validar_endpoint
 from .calculo_docente import validar_carga
 from .configuracion_general import configuracion_general
 from .cursos import (CAMPOS_ASIGNATURA, CAMPOS_TITULACION, bloquear_curso, crear_catalogo, exigir_curso_actual,
-                     datos_catalogo)
+                     datos_catalogo, preparar_tribunales)
 from .ediciones import confirmar_estado
 from .listados import url_con_filtros
 from .models import Asignatura, ConfiguracionApiUPM, Curso, DepartamentoCatalogo, GrupoClase, SolicitudDocente, Titulacion, Tribunal
@@ -131,15 +131,26 @@ def trasladar_valores_catalogo(request, operacion):
             anterior = get_object_or_404(Curso.objects.select_for_update().exclude(pk=curso.pk),
                                          pk=form.cleaned_data["anterior"].pk)
             if operacion == "ignoradas":
-                if request.POST.get("confirmar") != "1":
+                # MySQL no permite actualizar la tabla que se consulta en la subconsulta del UPDATE.
+                codigos = list(Titulacion.objects.filter(curso=anterior, ignorada=True, borrada=False)
+                               .values_list("codigo", flat=True))
+                destino = Titulacion.objects.filter(curso=curso, borrada=False)
+                coincidencias = destino.filter(codigo__in=codigos)
+                pendientes = coincidencias.filter(ignorada=False)
+                if not destino.exists():
+                    messages.warning(request, "El catálogo está vacío. Importa primero las titulaciones del curso.")
+                    return redirect(volver)
+                if request.POST.get("confirmar") != "1" and pendientes.exists():
                     return confirmar_estado(
                         request, "Incorporar titulaciones ignoradas",
-                        f"¿Quieres ignorar en {curso} las titulaciones que coincidan con las ignoradas en {anterior}?",
+                        f"¿Quieres marcar como ignoradas en {curso} las {pendientes.count()} titulaciones "
+                        f"pendientes que coinciden con las ignoradas en {anterior}?",
                         volver, campos=form.fields,
                     )
-                codigos = Titulacion.objects.filter(curso=anterior, ignorada=True, borrada=False).values_list("codigo", flat=True)
-                total = Titulacion.objects.filter(curso=curso, borrada=False, ignorada=False, codigo__in=codigos).update(ignorada=True)
-                mensajes = f"Titulaciones que se han marcado como ignoradas: {total}."
+                previas = coincidencias.filter(ignorada=True).count()
+                total = pendientes.update(ignorada=True)
+                mensajes = (f"Titulaciones que se han marcado como ignoradas: {total}. Ya ignoradas: {previas}. "
+                            f"Sin coincidencia en el destino: {len(codigos) - previas - total}.")
             else:
                 try:
                     with transaction.atomic():
@@ -243,7 +254,7 @@ def importar_catalogo(request, origen):
         except IntegrityError:
             form.add_error(None, "El catálogo contiene códigos duplicados o datos incompatibles con la base.")
         else:
-            messages.success(request, "El catálogo del curso se ha sustituido.")
+            messages.success(request, "El catálogo del curso se ha importado.")
             return redirect(url_con_filtros(request, "catalogo_docente"))
     return render(request, "personas/importar_catalogo.html", {
         "form": form, "titulo": ORIGENES[origen], "planes": planes, "asignaturas": asignaturas,
@@ -257,7 +268,8 @@ def sustituir_catalogo(request, version, datos, origen_curso, nombres_departamen
     actor = actor_vigente(request)
     if not curso.fase.permite_importar_asignaturas(actor):
         raise PermissionDenied
-    if estado_catalogo(curso)[0] != version:
+    actual, planes, _ = estado_catalogo(curso)
+    if actual != version:
         raise CatalogoModificado
     if departamento is not None and departamento != configuracion_general().codigo_departamento:
         raise ValidationError("El código del Departamento ha cambiado durante la descarga. Vuelve a importar.")
@@ -293,5 +305,6 @@ def sustituir_catalogo(request, version, datos, origen_curso, nombres_departamen
     for pk, plan, ficha in antiguas:
         if (plan, ficha) in nuevas:
             Tribunal.objects.filter(pk=pk).update(ficha_asignatura_id=nuevas[plan, ficha])
-    auditar(actor, actor, "importar_catalogo", curso=str(curso),
+    copiados = preparar_tribunales(curso, actor) if not planes else 0
+    auditar(actor, actor, "importar_catalogo", curso=str(curso), tribunales=copiados,
             origen=str(origen_curso) if origen_curso else "ApiUPM", asignaturas=len(nuevas))

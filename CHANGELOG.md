@@ -1,5 +1,19 @@
 # Historial de cambios
 
+## 0.3.1 — 23 de diciembre de 2026
+
+### Preparación del curso
+
+- Los cursos nuevos empiezan sin titulaciones ni asignaturas. Administración puede importar el catálogo de otro curso o descargarlo de ApiUPM. La preparación de tribunales espera a que exista un catálogo.
+- La importación de titulaciones ignoradas separa la lectura del origen de la actualización del destino para evitar una subconsulta incompatible con MySQL. Informa de las marcas nuevas, las existentes y los códigos sin coincidencia.
+- **Carga docente → Horas de docencia** permite revisar e importar los reportes detenidos de otro curso sin borrar horas ni reactivar reportes.
+
+### Actualización desde 0.3.0
+
+Guarda una copia de la base de datos. En el [asistente de actualización](https://github.com/mjimenezganan/gestion-departamentos/blob/v0.3.1/src/operacion/instalar-servidor.sh), elige **Actualizar a una release** e indica **0.3.1**.
+
+Esta versión no requiere nuevas migraciones. Los cursos ya creados conservan su catálogo. Para los nuevos, usa **Docencia → Asignaturas y Titulaciones** y elige **Copiar de otro curso** o **Descargar de ApiUPM** antes de importar las marcas de titulaciones ignoradas y los reportes detenidos.
+
 ## 0.3.0 — 22 de diciembre de 2026
 
 ### Panel de gestión docente

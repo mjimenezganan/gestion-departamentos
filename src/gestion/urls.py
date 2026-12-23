@@ -30,6 +30,7 @@ urlpatterns = [
     path("carga-docente/agrupaciones/", aulas_clase.aulas_clase),
     path("carga-docente/fusiones/", aulas_clase.aulas_clase, {"es_fusion": True}, name="fusionar_clases"),
     path("carga-docente/horas/", carga_docente.carga_docente, name="carga_docente"),
+    path("carga-docente/horas/importar-reportes/", carga_docente.importar_reportes, name="importar_reportes"),
     path("carga-docente/apolo/", cotejo_apolo.cotejo_apolo, name="cotejo_apolo"),
     path("carga-docente/apolo/ignorar/", cotejo_apolo.ignorar_desde_apolo, name="ignorar_desde_apolo"),
     path("carga-docente/horas/informe/", exportacion_docencia.informe_docencia, name="informe_docencia"),

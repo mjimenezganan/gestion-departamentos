@@ -1,10 +1,16 @@
 {% extends 'personas/base.html' %}
 {% block titulo %}Carga docente{% endblock %}
-{% block titulo_herramienta %}<div><h1>Carga docente</h1><p>Curso {{ curso_actual }}</p></div>{% endblock %}
+{% block titulo_herramienta %}<div><h1>Carga docente</h1><p>Curso {{ curso_actual }}</p></div>
+  {% if puede_cambiar_reporte %}
+    <div id="importacion-reportes">
+      <a class="boton" href="{% url 'importar_reportes' %}{% querystring %}">Importar reportes detenidos de otro curso</a>
+    </div>
+  {% endif %}
+{% endblock %}
 {% block contenido %}
 {% include 'personas/pestanas_carga.html' %}
 <section class="panel listado" aria-label="Asignaturas">
-  <form method="get" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-carga-docente">
+  <form method="get" class="filtros filtros-catalogo filtros-en-fila" data-filtros="resultados-carga-docente"{% if puede_cambiar_reporte %} data-filtros-secundario="importacion-reportes"{% endif %}>
     <label>Buscar<input type="search" name="q" value="{{ q }}" placeholder="Asignatura o titulación"></label>
     <label>Titulación<select name="titulacion">
       <option value="">Todas</option>
